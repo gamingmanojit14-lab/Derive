@@ -10,43 +10,74 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme =
-  darkColorScheme(primary = Purple80, secondary = PurpleGrey80, tertiary = Pink80)
+private val GoogleLightColorScheme = lightColorScheme(
+    primary = GoogleLightPrimary,
+    onPrimary = GoogleLightOnPrimary,
+    primaryContainer = GoogleLightPrimaryContainer,
+    onPrimaryContainer = GoogleLightOnPrimaryContainer,
+    secondary = GoogleLightPrimary,
+    onSecondary = GoogleLightOnPrimary,
+    secondaryContainer = GoogleLightSurfaceContainerHigh,
+    onSecondaryContainer = GoogleLightOnSurface,
+    background = GoogleLightBackground,
+    onBackground = GoogleLightOnSurface,
+    surface = GoogleLightSurface,
+    onSurface = GoogleLightOnSurface,
+    surfaceVariant = GoogleLightSurfaceContainer,
+    onSurfaceVariant = GoogleLightOnSurfaceVariant,
+    surfaceContainerLowest = GoogleLightBackground,
+    surfaceContainerLow = GoogleLightSurfaceContainer,
+    surfaceContainer = GoogleLightSurfaceContainer,
+    surfaceContainerHigh = GoogleLightSurfaceContainerHigh,
+    surfaceContainerHighest = GoogleLightSurfaceContainerHigh,
+    outline = GoogleLightOutline,
+    outlineVariant = GoogleLightOutlineVariant,
+    error = GoogleLightError
+)
 
-private val LightColorScheme =
-  lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40,
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-  )
+private val GoogleDarkColorScheme = darkColorScheme(
+    primary = GoogleDarkPrimary,
+    onPrimary = GoogleDarkOnPrimary,
+    primaryContainer = GoogleDarkPrimaryContainer,
+    onPrimaryContainer = GoogleDarkOnPrimaryContainer,
+    secondary = GoogleDarkPrimary,
+    onSecondary = GoogleDarkOnPrimary,
+    secondaryContainer = GoogleDarkSurfaceContainerHigh,
+    onSecondaryContainer = GoogleDarkOnSurface,
+    background = GoogleDarkBackground,
+    onBackground = GoogleDarkOnSurface,
+    surface = GoogleDarkSurface,
+    onSurface = GoogleDarkOnSurface,
+    surfaceVariant = GoogleDarkSurfaceContainer,
+    onSurfaceVariant = GoogleDarkOnSurfaceVariant,
+    surfaceContainerLowest = GoogleDarkBackground,
+    surfaceContainerLow = GoogleDarkSurfaceContainer,
+    surfaceContainer = GoogleDarkSurfaceContainer,
+    surfaceContainerHigh = GoogleDarkSurfaceContainerHigh,
+    surfaceContainerHighest = GoogleDarkSurfaceContainerHigh,
+    outline = GoogleDarkOutline,
+    outlineVariant = GoogleDarkOutlineVariant,
+    error = GoogleDarkError
+)
 
 @Composable
-fun MyApplicationTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  // Dynamic color is available on Android 12+
-  dynamicColor: Boolean = true,
-  content: @Composable () -> Unit,
+fun PhotoVaultTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit
 ) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> GoogleDarkColorScheme
+        else -> GoogleLightColorScheme
     }
 
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = PhotoVaultTypography,
+        content = content
+    )
 }

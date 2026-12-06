@@ -1,232 +1,318 @@
 package com.example
 
 import android.accounts.AccountManager
-import android.annotation.SuppressLint
 import android.app.Activity
-import android.graphics.Color as AndroidColor
-import android.net.Uri
 import android.os.Bundle
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.lifecycleScope
-import androidx.webkit.WebViewAssetLoader
-import com.example.ui.theme.MyApplicationTheme
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.screens.AccountSwitcherSheet
+import com.example.ui.screens.AccountsScreen
+import com.example.ui.screens.AccountsTopBar
+import com.example.ui.screens.GalleryScreen
+import com.example.ui.screens.PhotoViewerScreen
+import com.example.ui.screens.PhotosTopBar
+import com.example.ui.screens.UploadTargetSheet
+import com.example.ui.theme.PhotoVaultTheme
+import com.example.viewmodel.PhotoVaultViewModel
+import com.example.viewmodel.VaultTab
 
 class MainActivity : ComponentActivity() {
 
-    private var webViewRef: WebView? = null
-    private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private lateinit var driveAuthBridge: DriveAuthBridge
-
-    private val consentLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        driveAuthBridge.handleConsentResult(result.resultCode == Activity.RESULT_OK)
-    }
-
-    private val accountPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val selectedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-            driveAuthBridge.handleAccountPicked(selectedEmail)
-        }
-    }
-
-    private val multiplePhotoPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia()
-    ) { uris ->
-        deliverPickedFiles(uris.toTypedArray())
-    }
-
-    private val singlePhotoPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        deliverPickedFiles(if (uri != null) arrayOf(uri) else emptyArray())
-    }
+    private val viewModel: PhotoVaultViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-        )
-
-        driveAuthBridge = DriveAuthBridge(
-            context = applicationContext,
-            coroutineScope = lifecycleScope,
-            getWebView = { webViewRef },
-            onLaunchConsent = { intent -> consentLauncher.launch(intent) },
-            onLaunchAccountPicker = { intent -> accountPickerLauncher.launch(intent) }
-        )
+        enableEdgeToEdge()
 
         setContent {
-            MyApplicationTheme(darkTheme = true, dynamicColor = false) {
-                HybridVaultScreen(
-                    driveAuthBridge = driveAuthBridge,
-                    onWebViewCreated = { webView -> webViewRef = webView },
-                    onOpenPhotoPicker = { allowMultiple ->
-                        launchNativePhotoPicker(allowMultiple)
-                    },
-                    onBackAction = { handleBackNavigation() }
-                )
+            PhotoVaultTheme {
+                PhotoVaultApp(viewModel = viewModel)
             }
         }
     }
+}
 
-    private fun launchNativePhotoPicker(allowMultiple: Boolean) {
-        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        if (allowMultiple) {
-            multiplePhotoPickerLauncher.launch(request)
-        } else {
-            singlePhotoPickerLauncher.launch(request)
+@Composable
+private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val consentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.onConsentResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val accountPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            viewModel.onAccountChosenFromPicker(email)
         }
     }
 
-    private fun deliverPickedFiles(uris: Array<Uri>) {
-        val callback = filePathCallback
-        filePathCallback = null
-        callback?.onReceiveValue(if (uris.isEmpty()) null else uris)
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.onPhotosPickedForUpload(uris)
+        }
     }
 
-    private fun handleBackNavigation() {
-        val webView = webViewRef
-        if (webView == null) {
-            finish()
-            return
-        }
-        webView.evaluateJavascript(
-            "(function(){ return window.handleAndroidBack ? String(window.handleAndroidBack()) : 'false'; })();"
-        ) { result ->
-            val handledByJs = result == "\"true\"" || result == "true"
-            if (!handledByJs) {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    finish()
+    LaunchedEffect(uiState.pendingConsentIntent) {
+        val intent = uiState.pendingConsentIntent ?: return@LaunchedEffect
+        viewModel.consumePendingConsentIntent()
+        consentLauncher.launch(intent)
+    }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val msg = uiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearSnackbar()
+    }
+
+    val launchPhotoPicker = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    val launchAccountPicker = {
+        accountPickerLauncher.launch(viewModel.createChooseAccountIntent())
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                when (uiState.selectedTab) {
+                    VaultTab.PHOTOS -> PhotosTopBar(
+                        uiState = uiState,
+                        onToggleSearch = viewModel::toggleSearch,
+                        onSearchQueryChange = viewModel::updateSearchQuery,
+                        onRefreshClick = viewModel::refreshVisibleDrives,
+                        onAvatarClick = viewModel::openAccountSwitcher
+                    )
+                    VaultTab.ACCOUNTS -> AccountsTopBar(
+                        onScanAccounts = viewModel::refreshDeviceAccounts,
+                        onAddAccount = launchAccountPicker
+                    )
+                }
+            },
+            bottomBar = {
+                if (!useNavigationRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp
+                    ) {
+                        NavigationBarItem(
+                            selected = uiState.selectedTab == VaultTab.PHOTOS,
+                            onClick = { viewModel.selectTab(VaultTab.PHOTOS) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.selectedTab == VaultTab.PHOTOS) {
+                                        Icons.Filled.PhotoLibrary
+                                    } else {
+                                        Icons.Outlined.PhotoLibrary
+                                    },
+                                    contentDescription = stringResource(R.string.nav_photos)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.nav_photos)) },
+                            modifier = Modifier.testTag("nav_photos")
+                        )
+                        NavigationBarItem(
+                            selected = uiState.selectedTab == VaultTab.ACCOUNTS,
+                            onClick = { viewModel.selectTab(VaultTab.ACCOUNTS) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.selectedTab == VaultTab.ACCOUNTS) {
+                                        Icons.Filled.ManageAccounts
+                                    } else {
+                                        Icons.Outlined.ManageAccounts
+                                    },
+                                    contentDescription = stringResource(R.string.nav_accounts)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.nav_accounts)) },
+                            modifier = Modifier.testTag("nav_accounts")
+                        )
+                    }
+                }
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = launchPhotoPicker,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.testTag("upload_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.action_upload_photos)
+                    )
                 }
             }
-        }
-    }
-
-    override fun onDestroy() {
-        filePathCallback?.onReceiveValue(null)
-        filePathCallback = null
-        webViewRef?.destroy()
-        webViewRef = null
-        super.onDestroy()
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    @Composable
-    private fun HybridVaultScreen(
-        driveAuthBridge: DriveAuthBridge,
-        onWebViewCreated: (WebView) -> Unit,
-        onOpenPhotoPicker: (Boolean) -> Unit,
-        onBackAction: () -> Unit
-    ) {
-        val context = LocalContext.current
-
-        val assetLoader = remember(context) {
-            WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
-                .build()
-        }
-
-        BackHandler {
-            onBackAction()
-        }
-
-        val webView = remember(context) {
-            WebView(context).apply {
-                setBackgroundColor(AndroidColor.parseColor("#0B0F19"))
-                overScrollMode = WebView.OVER_SCROLL_NEVER
-
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    databaseEnabled = true
-                    allowFileAccess = false
-                    allowContentAccess = true
-                    mediaPlaybackRequiresUserGesture = false
-                    cacheMode = WebSettings.LOAD_DEFAULT
-                    useWideViewPort = true
-                    loadWithOverviewMode = true
-                    setSupportZoom(false)
-                    builtInZoomControls = false
-                    displayZoomControls = false
-                }
-
-                addJavascriptInterface(driveAuthBridge, "AndroidBridge")
-
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): WebResourceResponse? {
-                        return assetLoader.shouldInterceptRequest(request.url)
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavigationRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        Spacer(modifier = Modifier.weight(0.1f))
+                        NavigationRailItem(
+                            selected = uiState.selectedTab == VaultTab.PHOTOS,
+                            onClick = { viewModel.selectTab(VaultTab.PHOTOS) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.selectedTab == VaultTab.PHOTOS) {
+                                        Icons.Filled.PhotoLibrary
+                                    } else {
+                                        Icons.Outlined.PhotoLibrary
+                                    },
+                                    contentDescription = stringResource(R.string.nav_photos)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.nav_photos)) },
+                            modifier = Modifier.testTag("rail_photos")
+                        )
+                        NavigationRailItem(
+                            selected = uiState.selectedTab == VaultTab.ACCOUNTS,
+                            onClick = { viewModel.selectTab(VaultTab.ACCOUNTS) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.selectedTab == VaultTab.ACCOUNTS) {
+                                        Icons.Filled.ManageAccounts
+                                    } else {
+                                        Icons.Outlined.ManageAccounts
+                                    },
+                                    contentDescription = stringResource(R.string.nav_accounts)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.nav_accounts)) },
+                            modifier = Modifier.testTag("rail_accounts")
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
 
-                webChromeClient = object : WebChromeClient() {
-                    override fun onShowFileChooser(
-                        webView: WebView?,
-                        filePathCallback: ValueCallback<Array<Uri>>?,
-                        fileChooserParams: FileChooserParams?
-                    ): Boolean {
-                        this@MainActivity.filePathCallback?.onReceiveValue(null)
-                        this@MainActivity.filePathCallback = filePathCallback
-                        val allowMultiple =
-                            fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
-                        onOpenPhotoPicker(allowMultiple)
-                        return true
-                    }
+                when (uiState.selectedTab) {
+                    VaultTab.PHOTOS -> GalleryScreen(
+                        uiState = uiState,
+                        imageLoader = viewModel.imageLoader,
+                        onPhotoClick = viewModel::openPhotoViewer,
+                        onAddAccountClick = launchAccountPicker,
+                        onAuthorizeAccountClick = { email ->
+                            viewModel.authorizeAndSyncAccount(email, promptConsentIfNeeded = true)
+                        },
+                        onPickPhotosClick = launchPhotoPicker,
+                        modifier = Modifier.weight(1f)
+                    )
+                    VaultTab.ACCOUNTS -> AccountsScreen(
+                        uiState = uiState,
+                        onViewAccountPhotos = { email ->
+                            viewModel.selectAccountFilter(email)
+                            viewModel.selectTab(VaultTab.PHOTOS)
+                        },
+                        onAuthorizeAccount = { email ->
+                            viewModel.authorizeAndSyncAccount(email, promptConsentIfNeeded = true)
+                        },
+                        onDisconnectAccount = viewModel::disconnectAccount,
+                        onAddAccount = launchAccountPicker,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-
-                loadUrl("https://appassets.androidplatform.net/assets/index.html")
             }
         }
 
-        DisposableEffect(webView) {
-            onWebViewCreated(webView)
-            onDispose { }
+        if (uiState.isAccountSwitcherOpen) {
+            AccountSwitcherSheet(
+                accounts = uiState.accounts,
+                selectedAccountEmail = uiState.selectedAccountEmail,
+                onSelectAccount = viewModel::selectAccountFilter,
+                onAuthorizeAccount = { email ->
+                    viewModel.authorizeAndSyncAccount(email, promptConsentIfNeeded = true)
+                },
+                onAddAccount = {
+                    viewModel.dismissAccountSwitcher()
+                    launchAccountPicker()
+                },
+                onDismiss = viewModel::dismissAccountSwitcher
+            )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF0B0F19))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            AndroidView(
-                factory = { webView },
-                modifier = Modifier.fillMaxSize()
+        if (uiState.pendingUploadUris.isNotEmpty()) {
+            UploadTargetSheet(
+                selectedUris = uiState.pendingUploadUris,
+                readyAccounts = uiState.readyAccounts,
+                defaultAccountEmail = uiState.selectedAccountEmail,
+                onConfirmUpload = { targetEmail, organizeInFolder ->
+                    viewModel.startUpload(
+                        uris = uiState.pendingUploadUris,
+                        targetEmail = targetEmail,
+                        organizeInVaultFolder = organizeInFolder
+                    )
+                },
+                onDismiss = viewModel::dismissUploadTargetSheet
+            )
+        }
+
+        val viewerIndex = uiState.viewerPhotoIndex
+        if (viewerIndex != null && uiState.visiblePhotosFlat.isNotEmpty()) {
+            PhotoViewerScreen(
+                photos = uiState.visiblePhotosFlat,
+                initialIndex = viewerIndex,
+                imageLoader = viewModel.imageLoader,
+                onDownloadClick = viewModel::downloadPhotoToDevice,
+                onDeleteClick = viewModel::deletePhoto,
+                onDismiss = viewModel::closePhotoViewer
             )
         }
     }

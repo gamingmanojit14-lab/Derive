@@ -1,6 +1,20 @@
 <resources>
     <string name="app_name">Multi-Drive Photo Vault</string>
+    <string name="top_bar_photos">Photos</string>
+    <string name="nav_photos">Photos</string>
+    <string name="nav_accounts">Accounts</string>
     <string name="choose_google_account">Choose a Google account for Drive access</string>
-    <string name="error_no_accounts">No Google accounts found. Tap Add Account to connect one.</string>
-    <string name="error_network_unavailable">No internet connection available.</string>
+    <string name="action_upload_photos">Upload photos</string>
+    <string name="action_search_photos">Search photos</string>
+    <string name="action_sync_drive">Sync Drive</string>
+    <string name="action_switch_account">Switch Google account</string>
+    <string name="action_add_account">Add another Google account</string>
+    <string name="action_authorize_drive">Authorize Drive</string>
+    <string name="action_download">Save to device</string>
+    <string name="action_info">Details</string>
+    <string name="action_delete">Delete</string>
+    <string name="empty_accounts_title">Back up and view photos across Google accounts</string>
+    <string name="empty_accounts_body">Connect any Gmail account signed into your phone to browse photos and manage your Google Drive storage.</string>
+    <string name="empty_photos_title">No photos in this Drive yet</string>
+    <string name="empty_photos_body">Tap + to pick photos from your phone and upload them in original quality.</string>
 </resources>
