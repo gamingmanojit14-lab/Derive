@@ -1,0 +1,6 @@
+{
+  "name": "Multi-Drive Photo Vault",
+  "description": "Google Photos-style hybrid Android vault for managing, uploading, and viewing photos across multiple connected Google Drive accounts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

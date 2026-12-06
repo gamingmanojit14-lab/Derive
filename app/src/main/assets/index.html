@@ -1,0 +1,2460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Multi-Drive Photo Vault</title>
+  <style>
+    :root {
+      --bg-primary: #0B0F19;
+      --bg-elevated: #121826;
+      --bg-card: #182032;
+      --bg-card-hover: #1E293E;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --accent-cyan: #38BDF8;
+      --accent-indigo: #818CF8;
+      --accent-emerald: #34D399;
+      --accent-amber: #FBBF24;
+      --accent-red: #F87171;
+      --nav-height: 68px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    input, textarea, select, button {
+      font-family: inherit;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      position: relative;
+      background:
+        radial-gradient(circle at 12% -8%, rgba(56, 189, 248, 0.12), transparent 42%),
+        radial-gradient(circle at 92% 4%, rgba(129, 140, 248, 0.11), transparent 40%),
+        var(--bg-primary);
+    }
+
+    /* Top Header */
+    .top-header {
+      flex-shrink: 0;
+      padding: 12px 16px 8px;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border-subtle);
+      z-index: 20;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 44px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #38BDF8, #6366F1 60%, #34D399);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+    }
+
+    .brand-logo svg {
+      width: 20px;
+      height: 20px;
+      fill: #0B0F19;
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .brand-text span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.14s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .icon-btn svg {
+      width: 22px;
+      height: 22px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .avatar-pill {
+      height: 38px;
+      min-width: 38px;
+      padding: 3px 10px 3px 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      max-width: 148px;
+    }
+
+    .avatar-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0B0F19;
+      flex-shrink: 0;
+    }
+
+    .avatar-pill .email-short {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Search Bar */
+    .search-bar {
+      display: none;
+      margin-top: 10px;
+      position: relative;
+    }
+
+    .search-bar.open {
+      display: flex;
+      align-items: center;
+    }
+
+    .search-bar input {
+      width: 100%;
+      height: 42px;
+      padding: 0 38px 0 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      user-select: text;
+    }
+
+    .search-bar input:focus {
+      border-color: var(--accent-cyan);
+    }
+
+    .search-bar .search-icon {
+      position: absolute;
+      left: 12px;
+      width: 17px;
+      height: 17px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-bar .clear-search {
+      position: absolute;
+      right: 6px;
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    /* Account Strip */
+    .account-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 10px 0 4px;
+      scrollbar-width: none;
+    }
+
+    .account-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .account-chip {
+      flex-shrink: 0;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .account-chip.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: var(--text-primary);
+    }
+
+    .account-chip.add-btn {
+      border-style: dashed;
+      border-color: rgba(129, 140, 248, 0.55);
+      color: var(--accent-indigo);
+      background: rgba(129, 140, 248, 0.08);
+    }
+
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .chip-dot.ready {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+    }
+
+    .chip-dot.pending {
+      background: var(--accent-amber);
+    }
+
+    .chip-dot.error {
+      background: var(--accent-red);
+    }
+
+    /* Main Scroll Area */
+    .main-content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px 14px 104px;
+      scroll-behavior: smooth;
+    }
+
+    .tab-pane {
+      display: none;
+      animation: fadeUp 0.22s ease;
+    }
+
+    .tab-pane.active {
+      display: block;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Summary Banner inside Photos tab */
+    .vault-status-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(24, 32, 50, 0.95), rgba(18, 24, 38, 0.95));
+      border: 1px solid var(--border-subtle);
+    }
+
+    .vault-status-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .vault-status-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .vault-status-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .mini-action-btn {
+      flex-shrink: 0;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent-cyan);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Date Group + Photo Grid */
+    .date-group {
+      margin-bottom: 18px;
+    }
+
+    .date-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 2px 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .date-count {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    @media (min-width: 600px) {
+      .photo-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+    }
+
+    @media (min-width: 900px) {
+      .photo-grid {
+        grid-template-columns: repeat(6, 1fr);
+        gap: 8px;
+      }
+    }
+
+    .photo-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: var(--bg-card);
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .photo-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.2s ease;
+    }
+
+    .photo-tile img.loaded {
+      opacity: 1;
+    }
+
+    .photo-tile:active img {
+      transform: scale(0.96);
+    }
+
+    .photo-skeleton {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, #161E2E 25%, #202B40 50%, #161E2E 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite linear;
+    }
+
+    .photo-tile.loaded .photo-skeleton {
+      display: none;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .tile-badge {
+      position: absolute;
+      bottom: 5px;
+      right: 5px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #0B0F19;
+      border: 1.5px solid rgba(11, 15, 25, 0.85);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    }
+
+    /* Drives Dashboard */
+    .hero-quota-card {
+      padding: 18px;
+      border-radius: var(--radius-lg);
+      background: linear-gradient(145deg, #182338, #121826);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      margin-bottom: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .hero-quota-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .hero-quota-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    .hero-quota-value {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 4px 0 2px;
+    }
+
+    .hero-quota-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      overflow: hidden;
+      margin-top: 14px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-indigo));
+      transition: width 0.35s ease;
+    }
+
+    .progress-fill.warn {
+      background: linear-gradient(90deg, var(--accent-amber), var(--accent-red));
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 18px 2px 10px;
+    }
+
+    .section-heading h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .drive-card {
+      padding: 15px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 12px;
+    }
+
+    .drive-card.active-drive {
+      border-color: rgba(56, 189, 248, 0.5);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), var(--bg-card));
+    }
+
+    .drive-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .drive-identity {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .drive-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #0B0F19;
+      flex-shrink: 0;
+    }
+
+    .drive-meta {
+      min-width: 0;
+    }
+
+    .drive-email {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .drive-state {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .drive-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #38BDF8, #6366F1);
+      border-color: transparent;
+      color: #0B0F19;
+      font-weight: 700;
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.35);
+      color: var(--accent-red);
+    }
+
+    /* Folders / Albums Grid */
+    .album-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .album-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+
+    .album-card:active {
+      transform: scale(0.97);
+    }
+
+    .album-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent-cyan);
+      display: grid;
+      place-items: center;
+      margin-bottom: 10px;
+    }
+
+    .album-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .album-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Empty / Onboarding State */
+    .empty-state {
+      text-align: center;
+      padding: 36px 20px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-elevated);
+      border: 1px dashed var(--border-subtle);
+      margin-top: 12px;
+    }
+
+    .empty-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.18));
+      display: grid;
+      place-items: center;
+      color: var(--accent-cyan);
+    }
+
+    .empty-state h3 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .empty-state p {
+      margin: 0 auto 18px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      max-width: 320px;
+    }
+
+    .empty-cta-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* Floating Action Button */
+    .fab-upload {
+      position: absolute;
+      right: 18px;
+      bottom: calc(var(--nav-height) + 16px);
+      height: 54px;
+      padding: 0 20px;
+      border-radius: 18px;
+      border: none;
+      background: linear-gradient(135deg, #38BDF8, #6366F1);
+      color: #0B0F19;
+      font-size: 14.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: var(--shadow-float);
+      z-index: 25;
+      transition: transform 0.16s ease;
+    }
+
+    .fab-upload:active {
+      transform: scale(0.94);
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--nav-height);
+      background: rgba(18, 24, 38, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      z-index: 20;
+    }
+
+    .nav-item {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 0;
+    }
+
+    .nav-pill {
+      width: 54px;
+      height: 30px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      transition: background 0.18s ease;
+    }
+
+    .nav-item.active {
+      color: var(--text-primary);
+    }
+
+    .nav-item.active .nav-pill {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--accent-cyan);
+    }
+
+    .nav-item svg {
+      width: 21px;
+      height: 21px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Upload Progress Drawer / Queue */
+    .upload-queue-bar {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: calc(var(--nav-height) + 82px);
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      box-shadow: var(--shadow-float);
+      z-index: 35;
+      display: none;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .upload-queue-bar.visible {
+      display: block;
+    }
+
+    .upload-item {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .upload-item-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 5px;
+      gap: 8px;
+    }
+
+    .upload-item-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+    }
+
+    /* Bottom Sheet Modal */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 15, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .sheet-backdrop.open {
+      display: flex;
+    }
+
+    .bottom-sheet {
+      width: 100%;
+      max-width: 560px;
+      background: var(--bg-elevated);
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      border-top: 1px solid var(--border-subtle);
+      padding: 12px 18px 24px;
+      max-height: 84vh;
+      overflow-y: auto;
+      animation: slideUp 0.22s ease;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(36px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      margin: 0 auto 14px;
+    }
+
+    .sheet-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+
+    .sheet-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin: 0 0 14px;
+    }
+
+    .target-option {
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      margin-bottom: 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .target-option.selected {
+      border-color: var(--accent-cyan);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      margin: 10px 0 16px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent-cyan);
+    }
+
+    /* Lightbox Full-Screen Viewer */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: #05070C;
+      z-index: 60;
+      display: none;
+      flex-direction: column;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: linear-gradient(180deg, rgba(5, 7, 12, 0.9), transparent);
+      z-index: 2;
+    }
+
+    .lightbox-meta {
+      min-width: 0;
+      flex: 1;
+      padding: 0 10px;
+    }
+
+    .lightbox-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lightbox-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .lightbox-stage {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 10px;
+    }
+
+    .lightbox-stage img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 6px;
+    }
+
+    .lightbox-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(11, 15, 25, 0.65);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .lightbox-nav-btn.prev { left: 10px; }
+    .lightbox-nav-btn.next { right: 10px; }
+
+    .lightbox-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 12px 16px 20px;
+      background: linear-gradient(0deg, rgba(5, 7, 12, 0.95), transparent);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .lb-action {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      min-width: 72px;
+      padding: 6px;
+    }
+
+    .lb-action.danger {
+      color: var(--accent-red);
+    }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      left: 50%;
+      bottom: calc(var(--nav-height) + 22px);
+      transform: translateX(-50%) translateY(18px);
+      background: #1E293B;
+      color: #F8FAFC;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-float);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 80;
+      max-width: 88vw;
+      text-align: center;
+    }
+
+    .toast-container.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Hidden Native File Input triggered via Android WebChromeClient Photo Picker -->
+    <input id="photoPickerInput" class="visually-hidden" type="file" accept="image/*" multiple />
+
+    <!-- Header -->
+    <header class="top-header">
+      <div class="top-row">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM12 17a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>Photo Vault</h1>
+            <span id="headerSubtitle">Scanning device Gmail accounts…</span>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button class="icon-btn" id="searchToggleBtn" aria-label="Search photos" title="Search photos">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button class="icon-btn" id="refreshAllBtn" aria-label="Sync Drives" title="Refresh Drive gallery">
+            <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
+          <button class="avatar-pill" id="headerAccountBtn" aria-label="Switch Google account">
+            <span class="avatar-circle" id="headerAvatarCircle" style="background:#38BDF8">A</span>
+            <span class="email-short" id="headerAccountLabel">All</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-bar" id="searchBar">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="searchInput" type="search" placeholder="Search photos by filename or Drive email…" />
+        <button class="clear-search" id="clearSearchBtn" aria-label="Clear search">✕</button>
+      </div>
+
+      <!-- Horizontal Multi-Gmail Account Switcher -->
+      <div class="account-strip" id="accountStrip"></div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main class="main-content" id="mainScroll">
+      <!-- Tab 1: Photos Grid -->
+      <section class="tab-pane active" id="tab-photos">
+        <div class="vault-status-pill" id="vaultStatusBanner">
+          <div class="vault-status-left">
+            <span class="vault-status-title" id="bannerTitle">Unified Drive Timeline</span>
+            <span class="vault-status-sub" id="bannerSub">Connect a Google account to load your Drive photos</span>
+          </div>
+          <button class="mini-action-btn" id="bannerActionBtn">Connect</button>
+        </div>
+        <div id="galleryContainer"></div>
+      </section>
+
+      <!-- Tab 2: Drives & Storage Quota Dashboard -->
+      <section class="tab-pane" id="tab-drives">
+        <div class="hero-quota-card">
+          <div class="hero-quota-top">
+            <div>
+              <div class="hero-quota-label">Combined Multi-Drive Pool</div>
+              <div class="hero-quota-value" id="totalStorageHeadline">0.00 GB / 0 GB</div>
+              <div class="hero-quota-sub" id="totalStorageSub">0 connected Gmail vaults</div>
+            </div>
+            <button class="btn btn-primary" id="drivesAddAccountBtn">+ Add Gmail</button>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="totalStorageBar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <h2>Connected Google Accounts</h2>
+          <button class="mini-action-btn" id="scanAccountsBtn">Scan Device</button>
+        </div>
+        <div id="drivesListContainer"></div>
+      </section>
+
+      <!-- Tab 3: Albums / MultiDrive_Photos Folders -->
+      <section class="tab-pane" id="tab-folders">
+        <div class="section-heading" style="margin-top: 4px;">
+          <h2>Vault Albums & Folders</h2>
+          <span class="date-count" id="folderSummaryCount">0 vaults</span>
+        </div>
+        <div id="foldersContainer"></div>
+      </section>
+    </main>
+
+    <!-- Live Upload Progress Queue -->
+    <div class="upload-queue-bar" id="uploadQueueBar">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:13px;" id="uploadQueueHeader">Uploading Photos…</strong>
+        <button class="clear-search" id="dismissQueueBtn" style="position:static;width:28px;height:28px;">✕</button>
+      </div>
+      <div id="uploadQueueItems"></div>
+    </div>
+
+    <!-- Primary FAB -->
+    <button class="fab-upload" id="fabUploadBtn" aria-label="Upload photos to Google Drive">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <span>Upload</span>
+    </button>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button class="nav-item active" data-tab="photos">
+        <span class="nav-pill">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </span>
+        <span>Photos</span>
+      </button>
+      <button class="nav-item" data-tab="drives">
+        <span class="nav-pill">
+          <svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+        </span>
+        <span>Drives</span>
+      </button>
+      <button class="nav-item" data-tab="folders">
+        <span class="nav-pill">
+          <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </span>
+        <span>Vaults</span>
+      </button>
+    </nav>
+
+    <!-- Upload Target Selector Sheet -->
+    <div class="sheet-backdrop" id="uploadSheetBackdrop">
+      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="uploadSheetTitle">
+        <div class="sheet-handle"></div>
+        <h3 class="sheet-title" id="uploadSheetTitle">Choose Destination Drive</h3>
+        <p class="sheet-sub">Upload original-quality photos straight to Google Drive.</p>
+
+        <div id="uploadTargetsList"></div>
+
+        <label class="toggle-row">
+          <span>Organize into "MultiDrive_Photos" folder</span>
+          <input type="checkbox" id="useVaultFolderToggle" checked />
+        </label>
+
+        <div style="display:flex;gap:10px;">
+          <button class="btn" style="flex:1;height:46px;" id="cancelUploadSheetBtn">Cancel</button>
+          <button class="btn btn-primary" style="flex:2;height:46px;" id="proceedPickPhotosBtn">Select Photos</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Lightbox -->
+    <div class="lightbox" id="lightboxModal" role="dialog" aria-modal="true">
+      <div class="lightbox-top">
+        <button class="icon-btn" id="closeLightboxBtn" aria-label="Close viewer">
+          <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="lightbox-meta">
+          <div class="lightbox-title" id="lbTitle">Photo</div>
+          <div class="lightbox-sub" id="lbSub">Drive info</div>
+        </div>
+      </div>
+
+      <div class="lightbox-stage">
+        <button class="lightbox-nav-btn prev" id="lbPrevBtn" aria-label="Previous photo">‹</button>
+        <img id="lbImage" alt="Full resolution preview" />
+        <button class="lightbox-nav-btn next" id="lbNextBtn" aria-label="Next photo">›</button>
+      </div>
+
+      <div class="lightbox-bottom">
+        <button class="lb-action" id="lbDownloadBtn">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download</span>
+        </button>
+        <button class="lb-action danger" id="lbDeleteBtn">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast-container" id="toastEl" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (() => {
+      const VAULT_FOLDER_NAME = 'MultiDrive_Photos';
+      const AVATAR_COLORS = ['#38BDF8', '#818CF8', '#34D399', '#FBBF24', '#F472B6', '#FB923C'];
+
+      const state = {
+        accounts: [], // string[]
+        tokens: {}, // { [email]: string }
+        accountStatus: {}, // { [email]: 'idle' | 'loading' | 'ready' | 'consent' | 'error' }
+        accountErrors: {}, // { [email]: string }
+        quotas: {}, // { [email]: { usage: number, limit: number, free: number } }
+        photosByEmail: {}, // { [email]: DrivePhoto[] }
+        folderIdByEmail: {}, // { [email]: string }
+        activeFilter: 'ALL', // 'ALL' | email
+        folderOnlyFilter: false,
+        activeTab: 'photos', // 'photos' | 'drives' | 'folders'
+        searchQuery: '',
+        uploadTargetMode: 'AUTO', // 'AUTO' | email
+        lightboxList: [],
+        lightboxIndex: -1,
+        blobCache: new Map(), // key -> { url, blob, mimeType }
+        pendingUploadTasks: [],
+        tokenRefreshQueue: new Set()
+      };
+
+      const hasBridge = typeof window.AndroidBridge !== 'undefined';
+
+      const dom = {
+        headerSubtitle: document.getElementById('headerSubtitle'),
+        headerAvatarCircle: document.getElementById('headerAvatarCircle'),
+        headerAccountLabel: document.getElementById('headerAccountLabel'),
+        headerAccountBtn: document.getElementById('headerAccountBtn'),
+        searchToggleBtn: document.getElementById('searchToggleBtn'),
+        searchBar: document.getElementById('searchBar'),
+        searchInput: document.getElementById('searchInput'),
+        clearSearchBtn: document.getElementById('clearSearchBtn'),
+        refreshAllBtn: document.getElementById('refreshAllBtn'),
+        accountStrip: document.getElementById('accountStrip'),
+        bannerTitle: document.getElementById('bannerTitle'),
+        bannerSub: document.getElementById('bannerSub'),
+        bannerActionBtn: document.getElementById('bannerActionBtn'),
+        galleryContainer: document.getElementById('galleryContainer'),
+        totalStorageHeadline: document.getElementById('totalStorageHeadline'),
+        totalStorageSub: document.getElementById('totalStorageSub'),
+        totalStorageBar: document.getElementById('totalStorageBar'),
+        drivesListContainer: document.getElementById('drivesListContainer'),
+        drivesAddAccountBtn: document.getElementById('drivesAddAccountBtn'),
+        scanAccountsBtn: document.getElementById('scanAccountsBtn'),
+        foldersContainer: document.getElementById('foldersContainer'),
+        folderSummaryCount: document.getElementById('folderSummaryCount'),
+        fabUploadBtn: document.getElementById('fabUploadBtn'),
+        uploadSheetBackdrop: document.getElementById('uploadSheetBackdrop'),
+        uploadTargetsList: document.getElementById('uploadTargetsList'),
+        useVaultFolderToggle: document.getElementById('useVaultFolderToggle'),
+        cancelUploadSheetBtn: document.getElementById('cancelUploadSheetBtn'),
+        proceedPickPhotosBtn: document.getElementById('proceedPickPhotosBtn'),
+        photoPickerInput: document.getElementById('photoPickerInput'),
+        uploadQueueBar: document.getElementById('uploadQueueBar'),
+        uploadQueueHeader: document.getElementById('uploadQueueHeader'),
+        uploadQueueItems: document.getElementById('uploadQueueItems'),
+        dismissQueueBtn: document.getElementById('dismissQueueBtn'),
+        lightboxModal: document.getElementById('lightboxModal'),
+        closeLightboxBtn: document.getElementById('closeLightboxBtn'),
+        lbImage: document.getElementById('lbImage'),
+        lbTitle: document.getElementById('lbTitle'),
+        lbSub: document.getElementById('lbSub'),
+        lbPrevBtn: document.getElementById('lbPrevBtn'),
+        lbNextBtn: document.getElementById('lbNextBtn'),
+        lbDownloadBtn: document.getElementById('lbDownloadBtn'),
+        lbDeleteBtn: document.getElementById('lbDeleteBtn'),
+        toastEl: document.getElementById('toastEl')
+      };
+
+      // ---------- Utilities ----------
+      let toastTimer = null;
+      function showToast(msg) {
+        dom.toastEl.textContent = msg;
+        dom.toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => dom.toastEl.classList.remove('show'), 2800);
+      }
+
+      function colorForEmail(email) {
+        let hash = 0;
+        for (let i = 0; i < email.length; i++) {
+          hash = (hash * 31 + email.charCodeAt(i)) | 0;
+        }
+        return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+      }
+
+      function initialsFor(email) {
+        return (email || '?').trim().charAt(0).toUpperCase();
+      }
+
+      function formatBytes(bytes) {
+        const num = Number(bytes) || 0;
+        if (num <= 0) return '0 GB';
+        const gb = num / (1024 ** 3);
+        if (gb >= 0.1) return gb.toFixed(2) + ' GB';
+        const mb = num / (1024 ** 2);
+        return mb.toFixed(1) + ' MB';
+      }
+
+      function formatDateGroup(isoString) {
+        if (!isoString) return 'Earlier';
+        const d = new Date(isoString);
+        if (Number.isNaN(d.getTime())) return 'Earlier';
+        const today = new Date();
+        const yesterday = new Date();
+        yesterday.setDate(today.getDate() - 1);
+        if (d.toDateString() === today.toDateString()) return 'Today';
+        if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // ---------- Android Native Bridge Callbacks ----------
+      window.onAccountsUpdated = (payload) => {
+        try {
+          const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+          const list = Array.isArray(data?.accounts) ? data.accounts : [];
+          syncAccountList(list);
+        } catch (err) {
+          console.error('Failed to parse accounts payload', err);
+        }
+      };
+
+      window.onDriveTokenReceived = (payload) => {
+        const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+        const { status, email, accessToken, error } = data || {};
+        if (!email) return;
+
+        state.tokenRefreshQueue.delete(email);
+
+        if (status === 'success' && accessToken) {
+          state.tokens[email] = accessToken;
+          state.accountStatus[email] = 'ready';
+          delete state.accountErrors[email];
+          loadDriveDataForAccount(email);
+        } else if (status === 'cancelled') {
+          state.accountStatus[email] = 'consent';
+          state.accountErrors[email] = error || 'Drive consent required';
+          showToast('Consent cancelled for ' + email);
+        } else {
+          state.accountStatus[email] = 'error';
+          state.accountErrors[email] = error || 'Authentication failed';
+          showToast(error || 'Auth error for ' + email);
+        }
+        renderAll();
+      };
+
+      window.onNativePhotoSaved = (payload) => {
+        const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+        if (data?.status === 'success') {
+          showToast('Saved to Pictures/MultiDriveVault');
+        } else {
+          showToast(data?.error || 'Download failed');
+        }
+      };
+
+      window.handleAndroidBack = () => {
+        if (dom.lightboxModal.classList.contains('open')) {
+          closeLightbox();
+          return true;
+        }
+        if (dom.uploadSheetBackdrop.classList.contains('open')) {
+          closeUploadSheet();
+          return true;
+        }
+        if (dom.searchBar.classList.contains('open')) {
+          dom.searchBar.classList.remove('open');
+          state.searchQuery = '';
+          dom.searchInput.value = '';
+          renderGallery();
+          return true;
+        }
+        if (state.activeTab !== 'photos') {
+          switchTab('photos');
+          return true;
+        }
+        return false;
+      };
+
+      // ---------- Account Discovery & Token Requests ----------
+      function initAccountsFromBridge() {
+        if (!hasBridge) {
+          dom.headerSubtitle.textContent = 'AndroidBridge unavailable (Browser preview)';
+          renderAll();
+          return;
+        }
+        try {
+          const raw = window.AndroidBridge.getGoogleAccounts();
+          const parsed = JSON.parse(raw);
+          syncAccountList(Array.isArray(parsed.accounts) ? parsed.accounts : []);
+        } catch (err) {
+          console.error('getGoogleAccounts error', err);
+          renderAll();
+        }
+      }
+
+      function syncAccountList(accounts) {
+        const unique = [...new Set(accounts.filter(Boolean))];
+        state.accounts = unique;
+
+        if (state.activeFilter !== 'ALL' && !unique.includes(state.activeFilter)) {
+          state.activeFilter = 'ALL';
+        }
+
+        unique.forEach((email) => {
+          if (!state.accountStatus[email]) {
+            state.accountStatus[email] = 'idle';
+          }
+          if (!state.tokens[email] && state.accountStatus[email] === 'idle') {
+            requestTokenForEmail(email);
+          }
+        });
+
+        renderAll();
+      }
+
+      function requestTokenForEmail(email, forceRefresh = false) {
+        if (!hasBridge) {
+          showToast('Open inside the Android app to authenticate Google accounts.');
+          return;
+        }
+        if (state.tokenRefreshQueue.has(email)) return;
+        state.tokenRefreshQueue.add(email);
+        state.accountStatus[email] = 'loading';
+        renderAccountStrip();
+
+        if (forceRefresh) {
+          window.AndroidBridge.refreshDriveToken(email);
+        } else {
+          window.AndroidBridge.requestDriveToken(email);
+        }
+      }
+
+      // ---------- Google Drive REST API v3 ----------
+      async function driveFetch(email, url, options = {}, isRetry = false) {
+        const token = state.tokens[email];
+        if (!token) throw new Error('Missing Drive access token');
+
+        const headers = new Headers(options.headers || {});
+        headers.set('Authorization', 'Bearer ' + token);
+
+        const res = await fetch(url, { ...options, headers });
+        if (res.status === 401 && !isRetry && hasBridge) {
+          // Token expired; request fresh token once
+          await new Promise((resolve) => {
+            const origCallback = window.onDriveTokenReceived;
+            const timeout = setTimeout(resolve, 6000);
+            window.onDriveTokenReceived = (payload) => {
+              origCallback(payload);
+              const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
+              if (parsed?.email === email) {
+                clearTimeout(timeout);
+                window.onDriveTokenReceived = origCallback;
+                resolve();
+              }
+            };
+            requestTokenForEmail(email, true);
+          });
+          if (state.tokens[email]) {
+            return driveFetch(email, url, options, true);
+          }
+        }
+        return res;
+      }
+
+      async function loadDriveDataForAccount(email) {
+        await Promise.all([
+          fetchStorageQuota(email),
+          fetchPhotosForAccount(email)
+        ]);
+        renderAll();
+      }
+
+      async function fetchStorageQuota(email) {
+        try {
+          const res = await driveFetch(
+            email,
+            'https://www.googleapis.com/drive/v3/about?fields=storageQuota,user'
+          );
+          if (!res.ok) throw new Error('Quota error ' + res.status);
+          const data = await res.json();
+          const q = data.storageQuota || {};
+          const usage = Number(q.usage || 0);
+          const limit = Number(q.limit || 15 * 1024 ** 3);
+          state.quotas[email] = {
+            usage,
+            limit,
+            free: Math.max(0, limit - usage)
+          };
+        } catch (err) {
+          console.error('Quota fetch failed for', email, err);
+        }
+      }
+
+      async function fetchPhotosForAccount(email) {
+        try {
+          const query = encodeURIComponent("mimeType contains 'image/' and trashed=false");
+          const fields = encodeURIComponent('files(id,name,mimeType,size,thumbnailLink,webContentLink,createdTime,parents)');
+          const url = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=createdTime%20desc&pageSize=100&fields=${fields}`;
+          const res = await driveFetch(email, url);
+          if (!res.ok) {
+            const errBody = await res.text();
+            throw new Error(`Drive API ${res.status}: ${errBody}`);
+          }
+          const data = await res.json();
+          const files = (data.files || []).map((f) => ({
+            ...f,
+            accountEmail: email
+          }));
+          state.photosByEmail[email] = files;
+        } catch (err) {
+          console.error('Photo fetch failed for', email, err);
+          showToast('Could not load photos for ' + email);
+        }
+      }
+
+      async function ensureVaultFolder(email) {
+        if (state.folderIdByEmail[email]) return state.folderIdByEmail[email];
+        const q = encodeURIComponent(
+          `name='${VAULT_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+        );
+        const searchRes = await driveFetch(
+          email,
+          `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`
+        );
+        if (searchRes.ok) {
+          const json = await searchRes.json();
+          if (json.files && json.files.length > 0) {
+            state.folderIdByEmail[email] = json.files[0].id;
+            return json.files[0].id;
+          }
+        }
+        const createRes = await driveFetch(
+          email,
+          'https://www.googleapis.com/drive/v3/files?fields=id',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: VAULT_FOLDER_NAME,
+              mimeType: 'application/vnd.google-apps.folder'
+            })
+          }
+        );
+        if (!createRes.ok) throw new Error('Unable to create ' + VAULT_FOLDER_NAME + ' folder');
+        const created = await createRes.json();
+        state.folderIdByEmail[email] = created.id;
+        return created.id;
+      }
+
+      // ---------- Authenticated Image Blob Loader ----------
+      const imgObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const img = entry.target;
+          imgObserver.unobserve(img);
+          hydrateTileImage(img);
+        });
+      }, { rootMargin: '220px' });
+
+      async function hydrateTileImage(imgEl) {
+        const fileId = imgEl.dataset.fileId;
+        const email = imgEl.dataset.email;
+        const thumbLink = imgEl.dataset.thumb;
+        const cacheKey = `${email}::${fileId}::thumb`;
+
+        if (state.blobCache.has(cacheKey)) {
+          imgEl.src = state.blobCache.get(cacheKey).url;
+          imgEl.classList.add('loaded');
+          imgEl.parentElement?.classList.add('loaded');
+          return;
+        }
+
+        try {
+          const targetUrl = thumbLink || `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`;
+          let res = await driveFetch(email, targetUrl);
+          if (!res.ok && thumbLink) {
+            res = await driveFetch(
+              email,
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+            );
+          }
+          if (!res.ok) throw new Error('Image HTTP ' + res.status);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          cacheBlob(cacheKey, { url, blob, mimeType: blob.type || 'image/jpeg' });
+          imgEl.src = url;
+          imgEl.classList.add('loaded');
+          imgEl.parentElement?.classList.add('loaded');
+        } catch (err) {
+          console.warn('Thumbnail load failed', fileId, err);
+          imgEl.parentElement?.classList.add('loaded');
+        }
+      }
+
+      async function fetchFullResBlob(photo) {
+        const cacheKey = `${photo.accountEmail}::${photo.id}::full`;
+        if (state.blobCache.has(cacheKey)) return state.blobCache.get(cacheKey);
+        const res = await driveFetch(
+          photo.accountEmail,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(photo.id)}?alt=media`
+        );
+        if (!res.ok) throw new Error('Failed to load full photo (' + res.status + ')');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const entry = { url, blob, mimeType: photo.mimeType || blob.type || 'image/jpeg' };
+        cacheBlob(cacheKey, entry);
+        return entry;
+      }
+
+      function cacheBlob(key, entry) {
+        if (state.blobCache.size > 140) {
+          const oldestKey = state.blobCache.keys().next().value;
+          const oldEntry = state.blobCache.get(oldestKey);
+          if (oldEntry?.url) URL.revokeObjectURL(oldEntry.url);
+          state.blobCache.delete(oldestKey);
+        }
+        state.blobCache.set(key, entry);
+      }
+
+      // ---------- Multi-Photo Upload with XHR Progress ----------
+      function resolveAutoDistributeAccount(fileSize) {
+        const readyEmails = state.accounts.filter((e) => state.accountStatus[e] === 'ready' && state.tokens[e]);
+        if (readyEmails.length === 0) return null;
+        let best = readyEmails[0];
+        let bestFree = state.quotas[best]?.free ?? (15 * 1024 ** 3);
+        for (const email of readyEmails) {
+          const free = state.quotas[email]?.free ?? (15 * 1024 ** 3);
+          if (free > bestFree) {
+            best = email;
+            bestFree = free;
+          }
+        }
+        if (state.quotas[best]) {
+          state.quotas[best].free = Math.max(0, state.quotas[best].free - fileSize);
+          state.quotas[best].usage += fileSize;
+        }
+        return best;
+      }
+
+      async function handleFilesSelected(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        const readyAccounts = state.accounts.filter((e) => state.tokens[e]);
+        if (readyAccounts.length === 0) {
+          showToast('Authenticate at least one Gmail account first.');
+          return;
+        }
+
+        const useFolder = dom.useVaultFolderToggle.checked;
+        dom.uploadQueueBar.classList.add('visible');
+        state.pendingUploadTasks = files.map((file, idx) => ({
+          id: `${Date.now()}_${idx}`,
+          file,
+          targetEmail:
+            state.uploadTargetMode === 'AUTO'
+              ? resolveAutoDistributeAccount(file.size)
+              : state.uploadTargetMode,
+          progress: 0,
+          status: 'Queued'
+        }));
+
+        renderUploadQueue();
+
+        let completedCount = 0;
+        const touchedEmails = new Set();
+
+        for (const task of state.pendingUploadTasks) {
+          if (!task.targetEmail || !state.tokens[task.targetEmail]) {
+            task.status = 'No Drive token';
+            renderUploadQueue();
+            continue;
+          }
+
+          touchedEmails.add(task.targetEmail);
+          task.status = 'Uploading…';
+          renderUploadQueue();
+
+          try {
+            let folderId = null;
+            if (useFolder) {
+              folderId = await ensureVaultFolder(task.targetEmail);
+            }
+            await uploadSinglePhotoMultipart(task, folderId);
+            task.progress = 100;
+            task.status = 'Uploaded';
+            completedCount++;
+          } catch (err) {
+            console.error('Upload error', err);
+            task.status = 'Failed';
+          }
+          renderUploadQueue();
+        }
+
+        dom.uploadQueueHeader.textContent = `Uploaded ${completedCount} of ${files.length} photo(s)`;
+        for (const email of touchedEmails) {
+          await loadDriveDataForAccount(email);
+        }
+        showToast(`${completedCount} photo(s) backed up to Google Drive`);
+      }
+
+      function uploadSinglePhotoMultipart(task, folderId) {
+        return new Promise((resolve, reject) => {
+          const metadata = {
+            name: task.file.name || `photo_${Date.now()}.jpg`,
+            mimeType: task.file.type || 'image/jpeg'
+          };
+          if (folderId) {
+            metadata.parents = [folderId];
+          }
+
+          const form = new FormData();
+          form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+          form.append('file', task.file);
+
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,thumbnailLink,webContentLink,createdTime,mimeType,size');
+          xhr.setRequestHeader('Authorization', 'Bearer ' + state.tokens[task.targetEmail]);
+
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable) {
+              task.progress = Math.round((ev.loaded / ev.total) * 100);
+              renderUploadQueue();
+            }
+          };
+
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(JSON.parse(xhr.responseText));
+            } else {
+              reject(new Error(`HTTP ${xhr.status}: ${xhr.responseText}`));
+            }
+          };
+
+          xhr.onerror = () => reject(new Error('Network error during upload'));
+          xhr.send(form);
+        });
+      }
+
+      function renderUploadQueue() {
+        const done = state.pendingUploadTasks.filter((t) => t.status === 'Uploaded').length;
+        dom.uploadQueueHeader.textContent = `Uploading ${done}/${state.pendingUploadTasks.length} photo(s)…`;
+        dom.uploadQueueItems.innerHTML = state.pendingUploadTasks
+          .map(
+            (t) => `
+          <div class="upload-item">
+            <div class="upload-item-row">
+              <span class="upload-item-name">${escapeHtml(t.file.name)}</span>
+              <span style="color:var(--text-secondary);flex-shrink:0;">${escapeHtml(t.targetEmail || '')} · ${t.progress}% (${t.status})</span>
+            </div>
+            <div class="progress-track" style="margin-top:0;height:5px;">
+              <div class="progress-fill" style="width:${t.progress}%"></div>
+            </div>
+          </div>`
+          )
+          .join('');
+      }
+
+      // ---------- Filtering & Rendering ----------
+      function getFilteredPhotos() {
+        let combined = [];
+        const sources =
+          state.activeFilter === 'ALL' ? state.accounts : [state.activeFilter];
+
+        sources.forEach((email) => {
+          const list = state.photosByEmail[email] || [];
+          combined = combined.concat(list);
+        });
+
+        if (state.folderOnlyFilter) {
+          combined = combined.filter((p) => {
+            const folderId = state.folderIdByEmail[p.accountEmail];
+            return folderId && Array.isArray(p.parents) && p.parents.includes(folderId);
+          });
+        }
+
+        const q = state.searchQuery.trim().toLowerCase();
+        if (q) {
+          combined = combined.filter(
+            (p) =>
+              (p.name || '').toLowerCase().includes(q) ||
+              (p.accountEmail || '').toLowerCase().includes(q)
+          );
+        }
+
+        combined.sort((a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0));
+        return combined;
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderAccountStrip();
+        renderGallery();
+        renderDrivesDashboard();
+        renderFoldersView();
+      }
+
+      function renderHeader() {
+        const readyCount = state.accounts.filter((e) => state.accountStatus[e] === 'ready').length;
+        if (state.accounts.length === 0) {
+          dom.headerSubtitle.textContent = 'No Gmail vaults connected yet';
+        } else {
+          dom.headerSubtitle.textContent = `${readyCount}/${state.accounts.length} Drive vault(s) active`;
+        }
+
+        if (state.activeFilter === 'ALL') {
+          dom.headerAvatarCircle.textContent = String(state.accounts.length || '0');
+          dom.headerAvatarCircle.style.background = 'linear-gradient(135deg,#38BDF8,#818CF8)';
+          dom.headerAccountLabel.textContent = 'All Drives';
+        } else {
+          dom.headerAvatarCircle.textContent = initialsFor(state.activeFilter);
+          dom.headerAvatarCircle.style.background = colorForEmail(state.activeFilter);
+          dom.headerAccountLabel.textContent = state.activeFilter.split('@')[0];
+        }
+      }
+
+      function renderAccountStrip() {
+        const chips = [];
+        chips.push(`
+          <button class="account-chip ${state.activeFilter === 'ALL' && !state.folderOnlyFilter ? 'active' : ''}" data-filter="ALL">
+            <span class="chip-dot ${state.accounts.some((e) => state.accountStatus[e] === 'ready') ? 'ready' : ''}"></span>
+            <span>All Drives</span>
+          </button>
+        `);
+
+        state.accounts.forEach((email) => {
+          const st = state.accountStatus[email] || 'idle';
+          const dotClass =
+            st === 'ready' ? 'ready' : st === 'error' ? 'error' : st === 'consent' ? 'pending' : '';
+          const quota = state.quotas[email];
+          const label = email.split('@')[0];
+          const quotaSuffix = quota ? ` · ${formatBytes(quota.free)} free` : '';
+          chips.push(`
+            <button class="account-chip ${state.activeFilter === email ? 'active' : ''}" data-filter="${escapeHtml(email)}">
+              <span class="chip-dot ${dotClass}"></span>
+              <span>${escapeHtml(label)}${quotaSuffix}</span>
+            </button>
+          `);
+        });
+
+        chips.push(`
+          <button class="account-chip add-btn" id="stripAddAccountBtn">
+            <span>+ Connect Gmail</span>
+          </button>
+        `);
+
+        dom.accountStrip.innerHTML = chips.join('');
+
+        dom.accountStrip.querySelectorAll('[data-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-filter');
+            state.folderOnlyFilter = false;
+            state.activeFilter = target;
+            if (target !== 'ALL' && state.accountStatus[target] !== 'ready') {
+              requestTokenForEmail(target);
+            }
+            renderAll();
+          });
+        });
+
+        document.getElementById('stripAddAccountBtn')?.addEventListener('click', () => {
+          if (hasBridge) window.AndroidBridge.pickGoogleAccount();
+          else showToast('Google Account Picker requires the Android app.');
+        });
+      }
+
+      function renderGallery() {
+        const photos = getFilteredPhotos();
+        const readyCount = state.accounts.filter((e) => state.accountStatus[e] === 'ready').length;
+
+        if (state.activeFilter === 'ALL') {
+          dom.bannerTitle.textContent = state.folderOnlyFilter
+            ? `${VAULT_FOLDER_NAME} Album`
+            : 'Unified Multi-Drive Gallery';
+          dom.bannerSub.textContent =
+            readyCount > 0
+              ? `${photos.length} photo(s) across ${readyCount} Google Drive(s)`
+              : 'Tap Connect to authorize a Gmail account on this phone';
+          dom.bannerActionBtn.textContent = readyCount > 0 ? 'Sync' : 'Add Gmail';
+        } else {
+          const email = state.activeFilter;
+          const q = state.quotas[email];
+          dom.bannerTitle.textContent = email;
+          dom.bannerSub.textContent = q
+            ? `${formatBytes(q.usage)} used of ${formatBytes(q.limit)} · ${photos.length} photos`
+            : state.accountErrors[email] || 'Authorizing Google Drive…';
+          dom.bannerActionBtn.textContent =
+            state.accountStatus[email] === 'ready' ? 'Refresh' : 'Authorize';
+        }
+
+        if (state.accounts.length === 0) {
+          dom.galleryContainer.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+                </svg>
+              </div>
+              <h3>Connect Your Google Accounts</h3>
+              <p>Add one or more Gmail accounts signed into your Android phone to browse photos and pool 15 GB Drive vaults together.</p>
+              <div class="empty-cta-row">
+                <button class="btn btn-primary" id="emptyConnectBtn">+ Connect Google Account</button>
+                <button class="btn" id="emptyScanBtn">Scan Device Accounts</button>
+              </div>
+            </div>
+          `;
+          document.getElementById('emptyConnectBtn')?.addEventListener('click', () => {
+            if (hasBridge) window.AndroidBridge.pickGoogleAccount();
+          });
+          document.getElementById('emptyScanBtn')?.addEventListener('click', () => {
+            if (hasBridge) window.AndroidBridge.refreshGoogleAccounts();
+          });
+          return;
+        }
+
+        if (photos.length === 0) {
+          const needsConsent = state.accounts.some((e) => state.accountStatus[e] === 'consent' || state.accountStatus[e] === 'error');
+          dom.galleryContainer.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+                </svg>
+              </div>
+              <h3>${needsConsent ? 'Drive Consent Needed' : 'No Photos Found Yet'}</h3>
+              <p>${needsConsent ? 'Authorize Google Drive access for your selected Gmail account, or upload new photos using the Upload button.' : 'Tap Upload below to back up photos from your gallery to any connected Google Drive.'}</p>
+              <div class="empty-cta-row">
+                <button class="btn btn-primary" id="emptyUploadBtn">Upload Photos</button>
+              </div>
+            </div>
+          `;
+          document.getElementById('emptyUploadBtn')?.addEventListener('click', openUploadSheet);
+          return;
+        }
+
+        // Group chronologically by date
+        const groups = new Map();
+        photos.forEach((photo) => {
+          const label = formatDateGroup(photo.createdTime);
+          if (!groups.has(label)) groups.set(label, []);
+          groups.get(label).push(photo);
+        });
+
+        state.lightboxList = photos;
+
+        let html = '';
+        let flatIndex = 0;
+        for (const [dateLabel, items] of groups.entries()) {
+          html += `
+            <div class="date-group">
+              <div class="date-header">
+                <span>${escapeHtml(dateLabel)}</span>
+                <span class="date-count">${items.length}</span>
+              </div>
+              <div class="photo-grid">
+          `;
+          for (const item of items) {
+            const idx = flatIndex++;
+            const badgeColor = colorForEmail(item.accountEmail);
+            const badgeLetter = initialsFor(item.accountEmail);
+            html += `
+              <div class="photo-tile" data-index="${idx}">
+                <div class="photo-skeleton"></div>
+                <img
+                  alt="${escapeHtml(item.name || 'Photo')}"
+                  data-file-id="${escapeHtml(item.id)}"
+                  data-email="${escapeHtml(item.accountEmail)}"
+                  data-thumb="${escapeHtml(item.thumbnailLink || '')}"
+                />
+                <span class="tile-badge" style="background:${badgeColor}">${badgeLetter}</span>
+              </div>
+            `;
+          }
+          html += `</div></div>`;
+        }
+
+        dom.galleryContainer.innerHTML = html;
+
+        dom.galleryContainer.querySelectorAll('.photo-tile').forEach((tile) => {
+          const img = tile.querySelector('img');
+          if (img) imgObserver.observe(img);
+          tile.addEventListener('click', () => {
+            openLightbox(Number(tile.dataset.index));
+          });
+        });
+      }
+
+      function renderDrivesDashboard() {
+        let totalUsed = 0;
+        let totalLimit = 0;
+        let readyCount = 0;
+
+        state.accounts.forEach((email) => {
+          if (state.quotas[email]) {
+            totalUsed += state.quotas[email].usage;
+            totalLimit += state.quotas[email].limit;
+          }
+          if (state.accountStatus[email] === 'ready') readyCount++;
+        });
+
+        const pct = totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
+        dom.totalStorageHeadline.textContent = `${formatBytes(totalUsed)} / ${formatBytes(totalLimit)}`;
+        dom.totalStorageSub.textContent = `${readyCount} active of ${state.accounts.length} Gmail drive(s) · ${formatBytes(Math.max(0, totalLimit - totalUsed))} available`;
+        dom.totalStorageBar.style.width = pct.toFixed(1) + '%';
+        dom.totalStorageBar.classList.toggle('warn', pct > 85);
+
+        if (state.accounts.length === 0) {
+          dom.drivesListContainer.innerHTML = `
+            <div class="empty-state">
+              <h3>No Gmail Accounts Added</h3>
+              <p>Tap + Add Gmail above to pick an existing Google account from your Android device.</p>
+            </div>
+          `;
+          return;
+        }
+
+        dom.drivesListContainer.innerHTML = state.accounts
+          .map((email) => {
+            const st = state.accountStatus[email] || 'idle';
+            const q = state.quotas[email];
+            const pctDrive = q && q.limit > 0 ? Math.min(100, (q.usage / q.limit) * 100) : 0;
+            const photoCount = (state.photosByEmail[email] || []).length;
+            const statusText =
+              st === 'ready' && q
+                ? `${formatBytes(q.usage)} / ${formatBytes(q.limit)} · ${photoCount} photos`
+                : st === 'loading'
+                ? 'Requesting OAuth 2.0 Drive token…'
+                : state.accountErrors[email] || 'Tap Authorize to grant Google Drive permission';
+
+            return `
+              <div class="drive-card ${state.activeFilter === email ? 'active-drive' : ''}">
+                <div class="drive-card-top">
+                  <div class="drive-identity">
+                    <div class="drive-avatar" style="background:${colorForEmail(email)}">${initialsFor(email)}</div>
+                    <div class="drive-meta">
+                      <div class="drive-email">${escapeHtml(email)}</div>
+                      <div class="drive-state">${escapeHtml(statusText)}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill ${pctDrive > 85 ? 'warn' : ''}" style="width:${pctDrive.toFixed(1)}%"></div>
+                </div>
+                <div class="drive-actions">
+                  <button class="btn btn-primary" data-action="view" data-email="${escapeHtml(email)}">View Photos</button>
+                  <button class="btn" data-action="auth" data-email="${escapeHtml(email)}">${st === 'ready' ? 'Refresh Token' : 'Authorize'}</button>
+                  <button class="btn btn-danger" data-action="remove" data-email="${escapeHtml(email)}">Disconnect</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        dom.drivesListContainer.querySelectorAll('[data-action]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const email = btn.dataset.email;
+            const action = btn.dataset.action;
+            if (action === 'view') {
+              state.activeFilter = email;
+              state.folderOnlyFilter = false;
+              switchTab('photos');
+              renderAll();
+            } else if (action === 'auth') {
+              requestTokenForEmail(email, state.accountStatus[email] === 'ready');
+            } else if (action === 'remove') {
+              if (hasBridge) window.AndroidBridge.disconnectAccount(email);
+              delete state.tokens[email];
+              delete state.quotas[email];
+              delete state.photosByEmail[email];
+              delete state.accountStatus[email];
+              state.accounts = state.accounts.filter((e) => e !== email);
+              if (state.activeFilter === email) state.activeFilter = 'ALL';
+              renderAll();
+            }
+          });
+        });
+      }
+
+      function renderFoldersView() {
+        dom.folderSummaryCount.textContent = `${state.accounts.length} account vault(s)`;
+        if (state.accounts.length === 0) {
+          dom.foldersContainer.innerHTML = `
+            <div class="empty-state">
+              <h3>No Vault Folders Yet</h3>
+              <p>Connect a Google account to organize uploads inside dedicated <b>${VAULT_FOLDER_NAME}</b> folders.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const cards = [
+          `
+          <div class="album-card" data-folder-email="ALL" data-folder-only="true">
+            <div class="album-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="album-title">${VAULT_FOLDER_NAME}</div>
+            <div class="album-sub">Combined app vault uploads</div>
+          </div>
+          `
+        ];
+
+        state.accounts.forEach((email) => {
+          const count = (state.photosByEmail[email] || []).length;
+          cards.push(`
+            <div class="album-card" data-folder-email="${escapeHtml(email)}" data-folder-only="false">
+              <div class="album-icon" style="background:rgba(129,140,248,0.16);color:#818CF8;">
+                <span style="font-weight:800;font-size:16px;">${initialsFor(email)}</span>
+              </div>
+              <div class="album-title">${escapeHtml(email.split('@')[0])}</div>
+              <div class="album-sub">${count} photo(s) · ${escapeHtml(email)}</div>
+            </div>
+          `);
+        });
+
+        dom.foldersContainer.innerHTML = `<div class="album-grid">${cards.join('')}</div>`;
+        dom.foldersContainer.querySelectorAll('.album-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            state.activeFilter = card.dataset.folderEmail;
+            state.folderOnlyFilter = card.dataset.folderOnly === 'true';
+            switchTab('photos');
+            renderAll();
+          });
+        });
+      }
+
+      // ---------- Lightbox Actions ----------
+      async function openLightbox(index) {
+        if (index < 0 || index >= state.lightboxList.length) return;
+        state.lightboxIndex = index;
+        const photo = state.lightboxList[index];
+        dom.lightboxModal.classList.add('open');
+        dom.lbTitle.textContent = photo.name || 'Untitled Photo';
+        dom.lbSub.textContent = `${photo.accountEmail} · ${formatDateGroup(photo.createdTime)}`;
+        dom.lbImage.src = '';
+
+        // Show cached thumb immediately if present while loading full resolution
+        const thumbCache = state.blobCache.get(`${photo.accountEmail}::${photo.id}::thumb`);
+        if (thumbCache) dom.lbImage.src = thumbCache.url;
+
+        try {
+          const full = await fetchFullResBlob(photo);
+          if (state.lightboxIndex === index && dom.lightboxModal.classList.contains('open')) {
+            dom.lbImage.src = full.url;
+          }
+        } catch (err) {
+          showToast('Showing preview: ' + err.message);
+        }
+      }
+
+      function closeLightbox() {
+        dom.lightboxModal.classList.remove('open');
+        state.lightboxIndex = -1;
+      }
+
+      async function downloadCurrentPhoto() {
+        const photo = state.lightboxList[state.lightboxIndex];
+        if (!photo) return;
+        showToast('Downloading original quality…');
+        try {
+          const entry = await fetchFullResBlob(photo);
+          if (hasBridge) {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              window.AndroidBridge.savePhotoToDevice(
+                photo.name || `vault_${photo.id}.jpg`,
+                entry.mimeType,
+                String(reader.result || '')
+              );
+            };
+            reader.readAsDataURL(entry.blob);
+          } else {
+            const a = document.createElement('a');
+            a.href = entry.url;
+            a.download = photo.name || 'photo.jpg';
+            a.click();
+          }
+        } catch (err) {
+          showToast('Download failed: ' + err.message);
+        }
+      }
+
+      async function deleteCurrentPhoto() {
+        const photo = state.lightboxList[state.lightboxIndex];
+        if (!photo) return;
+        if (!confirm(`Delete "${photo.name}" from ${photo.accountEmail}'s Google Drive?`)) return;
+        try {
+          const res = await driveFetch(
+            photo.accountEmail,
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(photo.id)}`,
+            { method: 'DELETE' }
+          );
+          if (!res.ok) {
+            throw new Error(
+              res.status === 403
+                ? 'Drive only allows deleting photos uploaded by this app.'
+                : `HTTP ${res.status}`
+            );
+          }
+          state.photosByEmail[photo.accountEmail] = (state.photosByEmail[photo.accountEmail] || []).filter(
+            (p) => p.id !== photo.id
+          );
+          closeLightbox();
+          showToast('Photo deleted from Drive');
+          fetchStorageQuota(photo.accountEmail).then(renderAll);
+          renderAll();
+        } catch (err) {
+          showToast(err.message || 'Delete failed');
+        }
+      }
+
+      // ---------- Upload Sheet ----------
+      function openUploadSheet() {
+        const ready = state.accounts.filter((e) => state.tokens[e]);
+        if (ready.length === 0) {
+          showToast('Connect & authorize a Gmail account first.');
+          if (hasBridge) window.AndroidBridge.pickGoogleAccount();
+          return;
+        }
+
+        if (state.uploadTargetMode !== 'AUTO' && !ready.includes(state.uploadTargetMode)) {
+          state.uploadTargetMode = 'AUTO';
+        }
+
+        const optionsHtml = [
+          `
+          <button class="target-option ${state.uploadTargetMode === 'AUTO' ? 'selected' : ''}" data-target="AUTO">
+            <div>
+              <div style="font-weight:700;font-size:14px;">Auto-Distribute (Smart Balance)</div>
+              <div style="font-size:12px;color:var(--text-secondary);">Routes photos to the Drive with most free space</div>
+            </div>
+            <span style="color:var(--accent-cyan);font-weight:700;">AUTO</span>
+          </button>
+          `
+        ];
+
+        ready.forEach((email) => {
+          const q = state.quotas[email];
+          const freeText = q ? `${formatBytes(q.free)} free` : 'Ready';
+          optionsHtml.push(`
+            <button class="target-option ${state.uploadTargetMode === email ? 'selected' : ''}" data-target="${escapeHtml(email)}">
+              <div style="min-width:0;">
+                <div style="font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</div>
+                <div style="font-size:12px;color:var(--text-secondary);">${freeText}</div>
+              </div>
+              <span class="avatar-circle" style="background:${colorForEmail(email)};width:26px;height:26px;font-size:11px;">${initialsFor(email)}</span>
+            </button>
+          `);
+        });
+
+        dom.uploadTargetsList.innerHTML = optionsHtml.join('');
+        dom.uploadTargetsList.querySelectorAll('.target-option').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.uploadTargetMode = btn.dataset.target;
+            openUploadSheet();
+          });
+        });
+
+        dom.uploadSheetBackdrop.classList.add('open');
+      }
+
+      function closeUploadSheet() {
+        dom.uploadSheetBackdrop.classList.remove('open');
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll('.tab-pane').forEach((p) => {
+          p.classList.toggle('active', p.id === `tab-${tabName}`);
+        });
+        document.querySelectorAll('.nav-item').forEach((n) => {
+          n.classList.toggle('active', n.dataset.tab === tabName);
+        });
+      }
+
+      // ---------- Event Listeners ----------
+      document.querySelectorAll('.nav-item').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      dom.headerAccountBtn.addEventListener('click', () => switchTab('drives'));
+
+      dom.searchToggleBtn.addEventListener('click', () => {
+        const isOpen = dom.searchBar.classList.toggle('open');
+        if (isOpen) {
+          dom.searchInput.focus();
+        } else {
+          state.searchQuery = '';
+          dom.searchInput.value = '';
+          renderGallery();
+        }
+      });
+
+      dom.searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value || '';
+        renderGallery();
+      });
+
+      dom.clearSearchBtn.addEventListener('click', () => {
+        state.searchQuery = '';
+        dom.searchInput.value = '';
+        renderGallery();
+      });
+
+      dom.refreshAllBtn.addEventListener('click', () => {
+        const ready = state.accounts.filter((e) => state.tokens[e]);
+        if (ready.length === 0) {
+          if (hasBridge) window.AndroidBridge.refreshGoogleAccounts();
+          return;
+        }
+        showToast('Syncing Google Drives…');
+        ready.forEach((email) => loadDriveDataForAccount(email));
+      });
+
+      dom.bannerActionBtn.addEventListener('click', () => {
+        if (state.accounts.length === 0) {
+          if (hasBridge) window.AndroidBridge.pickGoogleAccount();
+          return;
+        }
+        if (state.activeFilter !== 'ALL') {
+          const email = state.activeFilter;
+          if (state.accountStatus[email] === 'ready') loadDriveDataForAccount(email);
+          else requestTokenForEmail(email);
+        } else {
+          dom.refreshAllBtn.click();
+        }
+      });
+
+      dom.drivesAddAccountBtn.addEventListener('click', () => {
+        if (hasBridge) window.AndroidBridge.pickGoogleAccount();
+      });
+
+      dom.scanAccountsBtn.addEventListener('click', () => {
+        if (hasBridge) {
+          window.AndroidBridge.refreshGoogleAccounts();
+          showToast('Scanning device accounts…');
+        }
+      });
+
+      dom.fabUploadBtn.addEventListener('click', openUploadSheet);
+      dom.cancelUploadSheetBtn.addEventListener('click', closeUploadSheet);
+      dom.uploadSheetBackdrop.addEventListener('click', (e) => {
+        if (e.target === dom.uploadSheetBackdrop) closeUploadSheet();
+      });
+
+      dom.proceedPickPhotosBtn.addEventListener('click', () => {
+        closeUploadSheet();
+        dom.photoPickerInput.value = '';
+        dom.photoPickerInput.click();
+      });
+
+      dom.photoPickerInput.addEventListener('change', (e) => {
+        handleFilesSelected(e.target.files);
+      });
+
+      dom.dismissQueueBtn.addEventListener('click', () => {
+        dom.uploadQueueBar.classList.remove('visible');
+      });
+
+      dom.closeLightboxBtn.addEventListener('click', closeLightbox);
+      dom.lbPrevBtn.addEventListener('click', () => openLightbox(state.lightboxIndex - 1));
+      dom.lbNextBtn.addEventListener('click', () => openLightbox(state.lightboxIndex + 1));
+      dom.lbDownloadBtn.addEventListener('click', downloadCurrentPhoto);
+      dom.lbDeleteBtn.addEventListener('click', deleteCurrentPhoto);
+
+      // Boot
+      initAccountsFromBridge();
+    })();
+  </script>
+</body>
+</html>
