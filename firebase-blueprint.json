@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated Firebase user profile owning connected Gmail Drive accounts.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the account header."
+        },
+        "email": {
+          "type": "string",
+          "description": "Primary Google Sign-In email address."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedDriveAccount": {
+      "title": "Saved Drive Account",
+      "description": "A Gmail account connected by the user for multi-Drive photo gallery and duplicate checks.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "email": {
+          "type": "string",
+          "description": "Gmail address of the connected Google Drive."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Account display name from Google Drive about API."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Account photo link from Google Drive about API."
+        },
+        "quotaUsedBytes": {
+          "type": "integer",
+          "description": "Used storage bytes reported by Drive API."
+        },
+        "quotaLimitBytes": {
+          "type": "integer",
+          "description": "Total quota bytes reported by Drive API."
+        },
+        "photoCount": {
+          "type": "integer",
+          "description": "Number of indexed image files in this Drive."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "IDLE",
+            "AUTHORIZING",
+            "READY",
+            "CONSENT_REQUIRED",
+            "ERROR"
+          ],
+          "description": "Current authorization/sync status of the Drive account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "quotaUsedBytes",
+        "quotaLimitBytes",
+        "photoCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private per-user profile document isolated to the authenticated owner."
+    },
+    "/users/{userId}/drive_accounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/SavedDriveAccount"
+      },
+      "description": "Private subcollection of Gmail Drive accounts connected by the authenticated user."
+    }
+  }
+}

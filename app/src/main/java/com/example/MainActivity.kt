@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,15 +36,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.authStateFlow
+import com.example.auth.signOutFromVault
+import com.example.firebase.UserVaultRepository
 import com.example.ui.screens.AccountSwitcherSheet
 import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.AccountsTopBar
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GalleryScreen
 import com.example.ui.screens.PhotoViewerScreen
 import com.example.ui.screens.PhotosTopBar
@@ -54,10 +65,13 @@ import com.example.ui.screens.UploadTargetSheet
 import com.example.ui.theme.PhotoVaultTheme
 import com.example.viewmodel.PhotoVaultViewModel
 import com.example.viewmodel.VaultTab
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
-
-    private val viewModel: PhotoVaultViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,16 +79,62 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             PhotoVaultTheme {
-                PhotoVaultApp(viewModel = viewModel)
+                AppNavigation()
             }
         }
     }
 }
 
 @Composable
+fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        key(user.uid) {
+            AuthenticatedVaultRoot(currentUser = user)
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedVaultRoot(currentUser: FirebaseUser) {
+    val currentUserId = currentUser.uid
+    val primaryEmail = currentUser.email
+    val primaryName = currentUser.displayName
+
+    val viewModel: PhotoVaultViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                PhotoVaultViewModel(
+                    appContext = app.applicationContext,
+                    vaultRepository = UserVaultRepository(db),
+                    currentUserId = currentUserId,
+                    primaryUserEmail = primaryEmail,
+                    primaryUserName = primaryName
+                )
+            }
+        }
+    )
+
+    PhotoVaultApp(viewModel = viewModel)
+}
+
+@Composable
 private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val consentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -119,6 +179,15 @@ private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
 
     val launchAccountPicker = {
         accountPickerLauncher.launch(viewModel.createChooseAccountIntent())
+    }
+
+    val performSignOut = {
+        viewModel.dismissAccountSwitcher()
+        signOutFromVault(
+            credentialManager = credentialManager,
+            scope = scope,
+            onBeforeAuthSignOut = { viewModel.prepareForSignOut() }
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -268,6 +337,7 @@ private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
                         },
                         onDisconnectAccount = viewModel::disconnectAccount,
                         onAddAccount = launchAccountPicker,
+                        onSignOut = performSignOut,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -286,6 +356,7 @@ private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
                     viewModel.dismissAccountSwitcher()
                     launchAccountPicker()
                 },
+                onSignOut = performSignOut,
                 onDismiss = viewModel::dismissAccountSwitcher
             )
         }

@@ -1,9 +1,10 @@
 package com.example.viewmodel
 
-import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import android.util.Log
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.ImageLoader
 import com.example.auth.DriveAuthManager
@@ -17,9 +18,18 @@ import com.example.data.PhotoDateSection
 import com.example.data.UploadStatus
 import com.example.data.UploadTaskItem
 import com.example.data.VaultPhoto
+import com.example.firebase.SavedDriveAccount
+import com.example.firebase.UserVaultRepository
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -33,7 +43,15 @@ enum class VaultTab {
     ACCOUNTS
 }
 
+sealed interface CloudSyncState {
+    data object Loading : CloudSyncState
+    data class Success(val accounts: List<SavedDriveAccount>) : CloudSyncState
+    data class Error(val message: String) : CloudSyncState
+}
+
 data class PhotoVaultUiState(
+    val signedInEmail: String? = null,
+    val signedInDisplayName: String? = null,
     val accounts: List<ConnectedAccount> = emptyList(),
     val selectedAccountEmail: String? = null, // null = All connected Drives (unified Google Photos feed)
     val selectedTab: VaultTab = VaultTab.PHOTOS,
@@ -50,6 +68,7 @@ data class PhotoVaultUiState(
     val viewerPhotoIndex: Int? = null,
     val isAccountSwitcherOpen: Boolean = false,
     val pendingConsentIntent: Intent? = null,
+    val cloudSyncError: String? = null,
     val snackbarMessage: String? = null
 ) {
     val activeAccount: ConnectedAccount?
@@ -61,23 +80,121 @@ data class PhotoVaultUiState(
         get() = accounts.filter { it.authStatus == AccountAuthStatus.READY }
 }
 
-class PhotoVaultViewModel(application: Application) : AndroidViewModel(application) {
+class PhotoVaultViewModel(
+    appContext: Context,
+    private val vaultRepository: UserVaultRepository,
+    private val currentUserId: String,
+    private val primaryUserEmail: String?,
+    private val primaryUserName: String?
+) : ViewModel() {
 
-    val authManager = DriveAuthManager(application.applicationContext)
-    private val repository = DriveRepository(application.applicationContext, authManager)
-    val imageLoader: ImageLoader = DriveImageLoaderFactory.create(application.applicationContext, authManager)
+    private val context = appContext.applicationContext
+    val authManager = DriveAuthManager(context)
+    private val repository = DriveRepository(context, authManager)
+    val imageLoader: ImageLoader = DriveImageLoaderFactory.create(context, authManager)
 
-    private val _uiState = MutableStateFlow(PhotoVaultUiState())
+    private val _uiState = MutableStateFlow(
+        PhotoVaultUiState(
+            signedInEmail = primaryUserEmail,
+            signedInDisplayName = primaryUserName
+        )
+    )
     val uiState: StateFlow<PhotoVaultUiState> = _uiState.asStateFlow()
 
     private var pendingConsentEmail: String? = null
+    private val removedAccountEmails = mutableSetOf<String>()
+    private var cloudObserverJob: Job? = null
 
     init {
+        if (!primaryUserEmail.isNullOrBlank()) {
+            authManager.rememberAccount(primaryUserEmail)
+        }
+        ensureFirebaseUserProfile()
+        startObservingCloudDriveAccounts()
         refreshDeviceAccounts()
     }
 
+    private fun ensureFirebaseUserProfile() {
+        val firebaseUser = Firebase.auth.currentUser
+        if (firebaseUser != null && firebaseUser.uid == currentUserId) {
+            viewModelScope.launch {
+                vaultRepository.ensureUserProfile(firebaseUser)
+            }
+        }
+    }
+
+    private fun startObservingCloudDriveAccounts() {
+        cloudObserverJob?.cancel()
+        cloudObserverJob = viewModelScope.launch {
+            vaultRepository.observeSavedDriveAccounts(currentUserId)
+                .map<List<SavedDriveAccount>, CloudSyncState> { CloudSyncState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Error observing saved Drive accounts", rootError)
+                    emit(CloudSyncState.Error(rootError.localizedMessage ?: "Cloud sync unavailable"))
+                }
+                .collect { syncState ->
+                    when (syncState) {
+                        is CloudSyncState.Loading -> Unit
+                        is CloudSyncState.Error -> {
+                            _uiState.update { it.copy(cloudSyncError = syncState.message) }
+                        }
+                        is CloudSyncState.Success -> {
+                            _uiState.update { it.copy(cloudSyncError = null) }
+                            mergeSavedCloudAccounts(syncState.accounts)
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun mergeSavedCloudAccounts(savedAccounts: List<SavedDriveAccount>) {
+        if (savedAccounts.isEmpty()) return
+        val newEmailsToAuthorize = mutableListOf<String>()
+
+        _uiState.update { state ->
+            val currentByEmail = state.accounts.associateBy { it.email }.toMutableMap()
+            for (saved in savedAccounts) {
+                val email = saved.email.trim()
+                if (email.isEmpty() || removedAccountEmails.contains(email)) continue
+                authManager.rememberAccount(email)
+                val existing = currentByEmail[email]
+                if (existing == null) {
+                    currentByEmail[email] = ConnectedAccount(
+                        email = email,
+                        displayName = saved.displayName,
+                        avatarUrl = saved.avatarUrl,
+                        quotaUsedBytes = saved.quotaUsedBytes,
+                        quotaLimitBytes = saved.quotaLimitBytes.takeIf { it > 0L }
+                            ?: ConnectedAccount.DEFAULT_QUOTA_LIMIT_BYTES,
+                        authStatus = AccountAuthStatus.IDLE
+                    )
+                    newEmailsToAuthorize.add(email)
+                }
+            }
+            state.copy(accounts = currentByEmail.values.sortedBy { it.email })
+        }
+
+        newEmailsToAuthorize.forEach { email ->
+            authorizeAndSyncAccount(email, promptConsentIfNeeded = false)
+        }
+    }
+
+    fun prepareForSignOut() {
+        cloudObserverJob?.cancel()
+        cloudObserverJob = null
+    }
+
     fun refreshDeviceAccounts() {
-        val emails = authManager.discoverDeviceGoogleAccounts()
+        val discovered = authManager.discoverDeviceGoogleAccounts().toMutableSet()
+        if (!primaryUserEmail.isNullOrBlank() && !removedAccountEmails.contains(primaryUserEmail)) {
+            discovered.add(primaryUserEmail)
+        }
+        val emails = discovered.filterNot { removedAccountEmails.contains(it) }.sorted()
         val existingByEmail = _uiState.value.accounts.associateBy { it.email }
 
         val merged = emails.map { email ->
@@ -88,7 +205,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         val nextSelection = if (currentSelection != null && merged.any { it.email == currentSelection }) {
             currentSelection
         } else {
-            null // Default to unified view across all connected Gmail Drives
+            null
         }
 
         _uiState.update {
@@ -111,6 +228,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
     fun onAccountChosenFromPicker(email: String?) {
         val clean = email?.trim().orEmpty()
         if (clean.isEmpty()) return
+        removedAccountEmails.remove(clean)
         authManager.rememberAccount(clean)
         refreshDeviceAccounts()
         _uiState.update { it.copy(isAccountSwitcherOpen = false) }
@@ -147,6 +265,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun disconnectAccount(email: String) {
+        removedAccountEmails.add(email)
         authManager.forgetAccount(email)
         _uiState.update { state ->
             val remaining = state.accounts.filterNot { it.email == email }
@@ -159,6 +278,9 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
         recomputeVisibleGallery()
+        viewModelScope.launch {
+            vaultRepository.removeDriveAccount(currentUserId, email)
+        }
     }
 
     fun authorizeAndSyncAccount(email: String, promptConsentIfNeeded: Boolean = true) {
@@ -236,11 +358,12 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
     private suspend fun syncAccountDriveData(email: String) {
         _uiState.update { it.copy(isLoadingPhotos = true) }
 
+        var syncedAccount: ConnectedAccount? = null
         val aboutResult = repository.fetchAccountDetails(email)
         aboutResult.onSuccess { updated ->
-            updateAccount(email) {
-                updated.copy(authStatus = AccountAuthStatus.READY, errorMessage = null)
-            }
+            val readyAcc = updated.copy(authStatus = AccountAuthStatus.READY, errorMessage = null)
+            syncedAccount = readyAcc
+            updateAccount(email) { readyAcc }
         }.onFailure { err ->
             if (err is ConsentRequiredException) {
                 updateAccount(email) {
@@ -264,6 +387,10 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
             recomputeVisibleGallery()
+            val accountToPersist = syncedAccount ?: _uiState.value.accounts.find { it.email == email }
+            if (accountToPersist != null) {
+                vaultRepository.upsertDriveAccount(currentUserId, accountToPersist, photos.size)
+            }
         }.onFailure { err ->
             _uiState.update {
                 it.copy(
@@ -318,7 +445,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startUpload(
         uris: List<Uri>,
-        targetEmail: String?, // null = Auto-pick Drive with most free space
+        targetEmail: String?,
         organizeInVaultFolder: Boolean
     ) {
         if (uris.isEmpty()) return
@@ -359,7 +486,6 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
                     it.copy(fileName = localInfo.fileName)
                 }
 
-                // Check all connected Gmail Drives for an existing identical photo
                 val duplicateMatch = repository.findDuplicateAcrossDrives(
                     localInfo = localInfo,
                     connectedEmails = readyEmails,
@@ -411,7 +537,6 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
                     addedBytesByEmail[resolvedEmail] =
                         (addedBytesByEmail[resolvedEmail] ?: 0L) + localInfo.sizeBytes.coerceAtLeast(0L)
 
-                    // Update cached list immediately so duplicates inside the same batch are also caught
                     _uiState.update { state ->
                         val currentList = state.photosByAccount[resolvedEmail].orEmpty()
                         state.copy(
@@ -480,7 +605,10 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 recomputeVisibleGallery()
                 repository.fetchAccountDetails(photo.accountEmail).onSuccess { refreshed ->
-                    updateAccount(photo.accountEmail) { refreshed }
+                    val readyRefreshed = refreshed.copy(authStatus = AccountAuthStatus.READY)
+                    updateAccount(photo.accountEmail) { readyRefreshed }
+                    val remainingCount = _uiState.value.photosByAccount[photo.accountEmail]?.size ?: 0
+                    vaultRepository.upsertDriveAccount(currentUserId, readyRefreshed, remainingCount)
                 }
             }.onFailure { err ->
                 showSnackbar(err.localizedMessage ?: "Unable to delete photo.")
@@ -603,5 +731,9 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
             }.getOrNull()?.let { return it }
         }
         return null
+    }
+
+    private companion object {
+        const val TAG = "PhotoVaultVM"
     }
 }

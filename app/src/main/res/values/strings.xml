@@ -17,4 +17,8 @@
     <string name="empty_accounts_body">Connect any Gmail account signed into your phone to browse photos and manage your Google Drive storage.</string>
     <string name="empty_photos_title">No photos in this Drive yet</string>
     <string name="empty_photos_body">Tap + to pick photos from your phone and upload them in original quality.</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="auth_welcome_title">Your Multi-Drive Photo Vault</string>
+    <string name="auth_welcome_subtitle">Sign in with Google to connect multiple Gmail Drives, detect duplicates automatically, and browse all your photos in one place.</string>
 </resources>
