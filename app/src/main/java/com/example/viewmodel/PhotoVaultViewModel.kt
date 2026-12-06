@@ -35,7 +35,7 @@ enum class VaultTab {
 
 data class PhotoVaultUiState(
     val accounts: List<ConnectedAccount> = emptyList(),
-    val selectedAccountEmail: String? = null, // null = All connected Drives
+    val selectedAccountEmail: String? = null, // null = All connected Drives (unified Google Photos feed)
     val selectedTab: VaultTab = VaultTab.PHOTOS,
     val photosByAccount: Map<String, List<VaultPhoto>> = emptyMap(),
     val visibleSections: List<PhotoDateSection> = emptyList(),
@@ -44,6 +44,8 @@ data class PhotoVaultUiState(
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
     val uploadQueue: List<UploadTaskItem> = emptyList(),
+    val isUploadInProgress: Boolean = false,
+    val showUploadSummarySheet: Boolean = false,
     val pendingUploadUris: List<Uri> = emptyList(),
     val viewerPhotoIndex: Int? = null,
     val isAccountSwitcherOpen: Boolean = false,
@@ -86,7 +88,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         val nextSelection = if (currentSelection != null && merged.any { it.email == currentSelection }) {
             currentSelection
         } else {
-            merged.firstOrNull()?.email
+            null // Default to unified view across all connected Gmail Drives
         }
 
         _uiState.update {
@@ -96,9 +98,9 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
 
-        merged.forEach { account ->
+        merged.forEachIndexed { index, account ->
             if (account.authStatus == AccountAuthStatus.IDLE) {
-                authorizeAndSyncAccount(account.email, promptConsentIfNeeded = account.email == nextSelection)
+                authorizeAndSyncAccount(account.email, promptConsentIfNeeded = index == 0)
             }
         }
         recomputeVisibleGallery()
@@ -111,7 +113,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         if (clean.isEmpty()) return
         authManager.rememberAccount(clean)
         refreshDeviceAccounts()
-        _uiState.update { it.copy(selectedAccountEmail = clean, isAccountSwitcherOpen = false) }
+        _uiState.update { it.copy(isAccountSwitcherOpen = false) }
         authorizeAndSyncAccount(clean, promptConsentIfNeeded = true)
     }
 
@@ -148,11 +150,7 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         authManager.forgetAccount(email)
         _uiState.update { state ->
             val remaining = state.accounts.filterNot { it.email == email }
-            val nextSelection = if (state.selectedAccountEmail == email) {
-                remaining.firstOrNull()?.email
-            } else {
-                state.selectedAccountEmail
-            }
+            val nextSelection = if (state.selectedAccountEmail == email) null else state.selectedAccountEmail
             state.copy(
                 accounts = remaining,
                 selectedAccountEmail = nextSelection,
@@ -305,6 +303,19 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(pendingUploadUris = emptyList()) }
     }
 
+    fun openUploadSummarySheet() {
+        _uiState.update { it.copy(showUploadSummarySheet = true) }
+    }
+
+    fun dismissUploadSummarySheet() {
+        _uiState.update { state ->
+            state.copy(
+                showUploadSummarySheet = false,
+                uploadQueue = if (state.isUploadInProgress) state.uploadQueue else emptyList()
+            )
+        }
+    }
+
     fun startUpload(
         uris: List<Uri>,
         targetEmail: String?, // null = Auto-pick Drive with most free space
@@ -314,54 +325,111 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(pendingUploadUris = emptyList()) }
 
         viewModelScope.launch {
-            val tasks = uris.mapIndexed { idx, uri ->
-                val resolvedEmail = targetEmail ?: pickMostFreeAccountEmail()
+            val readyEmails = _uiState.value.readyAccounts.map { it.email }
+            val initialTasks = uris.mapIndexed { idx, _ ->
                 UploadTaskItem(
                     id = "${System.currentTimeMillis()}_$idx",
                     fileName = "Photo ${idx + 1}",
-                    targetEmail = resolvedEmail.orEmpty(),
+                    targetEmail = targetEmail ?: "",
                     status = UploadStatus.QUEUED
                 )
             }
-            _uiState.update { it.copy(uploadQueue = tasks) }
+            _uiState.update {
+                it.copy(
+                    uploadQueue = initialTasks,
+                    isUploadInProgress = true,
+                    showUploadSummarySheet = false
+                )
+            }
 
-            var successCount = 0
+            val addedBytesByEmail = mutableMapOf<String, Long>()
+            var uploadedCount = 0
+            var skippedCount = 0
             val touchedAccounts = mutableSetOf<String>()
 
             for ((index, uri) in uris.withIndex()) {
-                val task = _uiState.value.uploadQueue.getOrNull(index) ?: continue
-                val email = task.targetEmail
-                if (email.isBlank()) {
-                    updateUploadTask(task.id) {
+                val taskId = initialTasks[index].id
+
+                updateUploadTask(taskId) {
+                    it.copy(status = UploadStatus.CHECKING_DUPLICATE, progress = 0.1f)
+                }
+
+                val localInfo = repository.inspectLocalPhoto(uri)
+                updateUploadTask(taskId) {
+                    it.copy(fileName = localInfo.fileName)
+                }
+
+                // Check all connected Gmail Drives for an existing identical photo
+                val duplicateMatch = repository.findDuplicateAcrossDrives(
+                    localInfo = localInfo,
+                    connectedEmails = readyEmails,
+                    cachedPhotosByAccount = _uiState.value.photosByAccount
+                )
+
+                if (duplicateMatch != null) {
+                    skippedCount++
+                    updateUploadTask(taskId) {
+                        it.copy(
+                            status = UploadStatus.SKIPPED_DUPLICATE,
+                            duplicateInEmail = duplicateMatch.accountEmail,
+                            targetEmail = duplicateMatch.accountEmail,
+                            progress = 1f
+                        )
+                    }
+                    continue
+                }
+
+                val resolvedEmail = targetEmail ?: pickMostFreeAccountEmail(addedBytesByEmail)
+                if (resolvedEmail.isNullOrBlank()) {
+                    updateUploadTask(taskId) {
                         it.copy(status = UploadStatus.FAILED, error = "No authorized Drive available")
                     }
                     continue
                 }
 
-                touchedAccounts.add(email)
-                updateUploadTask(task.id) { it.copy(status = UploadStatus.UPLOADING, progress = 0.05f) }
+                touchedAccounts.add(resolvedEmail)
+                updateUploadTask(taskId) {
+                    it.copy(
+                        targetEmail = resolvedEmail,
+                        status = UploadStatus.UPLOADING,
+                        progress = 0.05f
+                    )
+                }
 
                 val result = repository.uploadPhoto(
-                    email = email,
-                    photoUri = uri,
+                    email = resolvedEmail,
+                    localInfo = localInfo,
                     organizeInVaultFolder = organizeInVaultFolder
                 ) { progress ->
-                    updateUploadTask(task.id) {
+                    updateUploadTask(taskId) {
                         it.copy(status = UploadStatus.UPLOADING, progress = progress)
                     }
                 }
 
                 result.onSuccess { uploadedPhoto ->
-                    successCount++
-                    updateUploadTask(task.id) {
+                    uploadedCount++
+                    addedBytesByEmail[resolvedEmail] =
+                        (addedBytesByEmail[resolvedEmail] ?: 0L) + localInfo.sizeBytes.coerceAtLeast(0L)
+
+                    // Update cached list immediately so duplicates inside the same batch are also caught
+                    _uiState.update { state ->
+                        val currentList = state.photosByAccount[resolvedEmail].orEmpty()
+                        state.copy(
+                            photosByAccount = state.photosByAccount + (resolvedEmail to (listOf(uploadedPhoto) + currentList))
+                        )
+                    }
+                    recomputeVisibleGallery()
+
+                    updateUploadTask(taskId) {
                         it.copy(
                             fileName = uploadedPhoto.name,
+                            targetEmail = resolvedEmail,
                             status = UploadStatus.COMPLETED,
                             progress = 1f
                         )
                     }
                 }.onFailure { err ->
-                    updateUploadTask(task.id) {
+                    updateUploadTask(taskId) {
                         it.copy(
                             status = UploadStatus.FAILED,
                             error = err.localizedMessage ?: "Upload failed"
@@ -374,10 +442,16 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
                 syncAccountDriveData(email)
             }
 
+            val summaryMsg = buildString {
+                append("Uploaded $uploadedCount")
+                if (skippedCount > 0) append(" • Skipped $skippedCount duplicate(s)")
+            }
+
             _uiState.update {
                 it.copy(
-                    uploadQueue = emptyList(),
-                    snackbarMessage = "Uploaded $successCount of ${uris.size} photo(s)"
+                    isUploadInProgress = false,
+                    showUploadSummarySheet = true,
+                    snackbarMessage = summaryMsg
                 )
             }
         }
@@ -434,8 +508,10 @@ class PhotoVaultViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(snackbarMessage = message) }
     }
 
-    private fun pickMostFreeAccountEmail(): String? {
-        return _uiState.value.readyAccounts.maxByOrNull { it.freeBytes }?.email
+    private fun pickMostFreeAccountEmail(addedBytesByEmail: Map<String, Long>): String? {
+        return _uiState.value.readyAccounts.maxByOrNull { account ->
+            account.freeBytes - (addedBytesByEmail[account.email] ?: 0L)
+        }?.email
     }
 
     private fun updateAccount(email: String, transform: (ConnectedAccount) -> ConnectedAccount) {

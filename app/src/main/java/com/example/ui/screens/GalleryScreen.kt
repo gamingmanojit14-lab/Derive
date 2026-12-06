@@ -233,12 +233,17 @@ fun GalleryScreen(
     onAddAccountClick: () -> Unit,
     onAuthorizeAccountClick: (String) -> Unit,
     onPickPhotosClick: () -> Unit,
+    onOpenUploadSummary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
 
     Column(modifier = modifier.fillMaxSize()) {
-        UploadProgressBanner(tasks = uiState.uploadQueue)
+        UploadProgressBanner(
+            tasks = uiState.uploadQueue,
+            isUploadInProgress = uiState.isUploadInProgress,
+            onOpenSummaryClick = onOpenUploadSummary
+        )
 
         when {
             uiState.accounts.isEmpty() -> {
@@ -375,11 +380,18 @@ private fun PhotoGridTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .size(10.dp)
+                    .padding(5.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
-                    .background(avatarColorForEmail(photo.accountEmail))
-            )
+                    .background(avatarColorForEmail(photo.accountEmail)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = photo.accountEmail.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "G",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = androidx.compose.ui.graphics.Color.White
+                )
+            }
         }
     }
 }

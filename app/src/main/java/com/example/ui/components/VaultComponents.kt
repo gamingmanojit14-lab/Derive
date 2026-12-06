@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,17 +149,42 @@ fun DriveStorageProgressBar(
 @Composable
 fun UploadProgressBanner(
     tasks: List<UploadTaskItem>,
+    isUploadInProgress: Boolean,
+    onOpenSummaryClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (tasks.isEmpty()) return
     val completed = tasks.count { it.status == UploadStatus.COMPLETED }
-    val active = tasks.firstOrNull { it.status == UploadStatus.UPLOADING } ?: tasks.first()
+    val skipped = tasks.count { it.status == UploadStatus.SKIPPED_DUPLICATE }
+    val processed = tasks.count {
+        it.status == UploadStatus.COMPLETED ||
+            it.status == UploadStatus.SKIPPED_DUPLICATE ||
+            it.status == UploadStatus.FAILED
+    }
+    val active = tasks.firstOrNull {
+        it.status == UploadStatus.CHECKING_DUPLICATE || it.status == UploadStatus.UPLOADING
+    } ?: tasks.last()
     val overallProgress = tasks.map { it.progress }.average().toFloat().coerceIn(0f, 1f)
+
+    val headline = when {
+        !isUploadInProgress -> "Backup complete • $completed uploaded" +
+            if (skipped > 0) ", $skipped duplicate(s) skipped" else ""
+        active.status == UploadStatus.CHECKING_DUPLICATE ->
+            "Checking ${processed + 1} of ${tasks.size} across all Drives…"
+        else -> "Uploading ${processed + 1} of ${tasks.size}"
+    }
+
+    val rightLabel = when {
+        !isUploadInProgress -> "View details"
+        active.status == UploadStatus.CHECKING_DUPLICATE -> active.fileName
+        else -> active.targetEmail
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable(onClick = onOpenSummaryClick),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 2.dp
@@ -170,13 +196,16 @@ fun UploadProgressBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Backing up ${completed + 1} of ${tasks.size}",
+                    text = headline,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = active.targetEmail,
+                    text = rightLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,

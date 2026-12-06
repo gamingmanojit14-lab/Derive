@@ -37,7 +37,8 @@ data class DriveFileDto(
     val webContentLink: String? = null,
     val createdTime: String? = null,
     val size: String? = null,
-    val parents: List<String>? = null
+    val parents: List<String>? = null,
+    val md5Checksum: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -93,7 +94,8 @@ data class VaultPhoto(
     val fullResUrl: String,
     val createdTime: String?,
     val sizeBytes: Long,
-    val accountEmail: String
+    val accountEmail: String,
+    val md5Checksum: String? = null
 )
 
 data class PhotoDateSection(
@@ -103,8 +105,10 @@ data class PhotoDateSection(
 
 enum class UploadStatus {
     QUEUED,
+    CHECKING_DUPLICATE,
     UPLOADING,
     COMPLETED,
+    SKIPPED_DUPLICATE,
     FAILED
 }
 
@@ -114,5 +118,11 @@ data class UploadTaskItem(
     val targetEmail: String,
     val progress: Float = 0f,
     val status: UploadStatus = UploadStatus.QUEUED,
+    val duplicateInEmail: String? = null,
     val error: String? = null
+)
+
+data class DuplicateMatch(
+    val accountEmail: String,
+    val existingFileName: String
 )

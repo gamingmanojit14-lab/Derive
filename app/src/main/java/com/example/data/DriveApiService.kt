@@ -28,7 +28,7 @@ interface DriveApiService {
         @Query("q") query: String,
         @Query("orderBy") orderBy: String = "createdTime desc",
         @Query("pageSize") pageSize: Int = 100,
-        @Query("fields") fields: String = "nextPageToken,files(id,name,mimeType,thumbnailLink,webContentLink,createdTime,size,parents)",
+        @Query("fields") fields: String = "nextPageToken,files(id,name,mimeType,thumbnailLink,webContentLink,createdTime,size,parents,md5Checksum)",
         @Query("pageToken") pageToken: String? = null
     ): Response<DriveFileListResponse>
 
@@ -39,7 +39,7 @@ interface DriveApiService {
     ): Response<DriveFileDto>
 
     @Multipart
-    @POST("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,thumbnailLink,webContentLink,createdTime,size,parents")
+    @POST("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,thumbnailLink,webContentLink,createdTime,size,parents,md5Checksum")
     suspend fun uploadPhotoMultipart(
         @Header("Authorization") bearerToken: String,
         @Part("metadata") metadata: RequestBody,

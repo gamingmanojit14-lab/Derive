@@ -49,6 +49,7 @@ import com.example.ui.screens.AccountsTopBar
 import com.example.ui.screens.GalleryScreen
 import com.example.ui.screens.PhotoViewerScreen
 import com.example.ui.screens.PhotosTopBar
+import com.example.ui.screens.UploadSummarySheet
 import com.example.ui.screens.UploadTargetSheet
 import com.example.ui.theme.PhotoVaultTheme
 import com.example.viewmodel.PhotoVaultViewModel
@@ -253,6 +254,7 @@ private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
                             viewModel.authorizeAndSyncAccount(email, promptConsentIfNeeded = true)
                         },
                         onPickPhotosClick = launchPhotoPicker,
+                        onOpenUploadSummary = viewModel::openUploadSummarySheet,
                         modifier = Modifier.weight(1f)
                     )
                     VaultTab.ACCOUNTS -> AccountsScreen(
@@ -301,6 +303,14 @@ private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
                     )
                 },
                 onDismiss = viewModel::dismissUploadTargetSheet
+            )
+        }
+
+        if (uiState.showUploadSummarySheet && uiState.uploadQueue.isNotEmpty()) {
+            UploadSummarySheet(
+                tasks = uiState.uploadQueue,
+                isUploadInProgress = uiState.isUploadInProgress,
+                onDismiss = viewModel::dismissUploadSummarySheet
             )
         }
 

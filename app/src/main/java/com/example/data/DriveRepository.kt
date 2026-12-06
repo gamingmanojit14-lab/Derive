@@ -23,8 +23,17 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+data class LocalPhotoInfo(
+    val uri: Uri,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val md5Hex: String?
+)
 
 class DriveRepository(
     private val context: Context,
@@ -82,15 +91,99 @@ class DriveRepository(
                     fullResUrl = mediaUrl,
                     createdTime = dto.createdTime,
                     sizeBytes = dto.size?.toLongOrNull() ?: 0L,
-                    accountEmail = email
+                    accountEmail = email,
+                    md5Checksum = dto.md5Checksum
                 )
             }
         }
     }
 
+    /**
+     * Reads filename, MIME type, size, and MD5 checksum of a local photo URI on Dispatchers.IO.
+     */
+    suspend fun inspectLocalPhoto(uri: Uri): LocalPhotoInfo = withContext(Dispatchers.IO) {
+        val (name, mime, size) = resolveUriMetadata(uri)
+        val md5 = computeMd5Hex(uri)
+        LocalPhotoInfo(
+            uri = uri,
+            fileName = name,
+            mimeType = mime,
+            sizeBytes = size,
+            md5Hex = md5
+        )
+    }
+
+    /**
+     * Checks all connected Gmail Drive accounts to see whether the photo already exists
+     * (by exact MD5 checksum first, or by matching file name + byte size).
+     */
+    suspend fun findDuplicateAcrossDrives(
+        localInfo: LocalPhotoInfo,
+        connectedEmails: List<String>,
+        cachedPhotosByAccount: Map<String, List<VaultPhoto>>
+    ): DuplicateMatch? = withContext(Dispatchers.IO) {
+        // 1. Fast in-memory check across already-synced photos
+        for (email in connectedEmails) {
+            val cachedList = cachedPhotosByAccount[email].orEmpty()
+            val hit = cachedList.firstOrNull { existing ->
+                val md5Matches = !localInfo.md5Hex.isNullOrBlank() &&
+                    !existing.md5Checksum.isNullOrBlank() &&
+                    existing.md5Checksum.equals(localInfo.md5Hex, ignoreCase = true)
+                val nameSizeMatches = localInfo.sizeBytes > 0L &&
+                    existing.sizeBytes == localInfo.sizeBytes &&
+                    existing.name.equals(localInfo.fileName, ignoreCase = true)
+                md5Matches || nameSizeMatches
+            }
+            if (hit != null) {
+                return@withContext DuplicateMatch(
+                    accountEmail = email,
+                    existingFileName = hit.name
+                )
+            }
+        }
+
+        // 2. Live Drive API query across every connected Gmail account for complete accuracy
+        val escapedName = localInfo.fileName.replace("'", "\\'")
+        val query = if (!localInfo.md5Hex.isNullOrBlank()) {
+            "(md5Checksum='${localInfo.md5Hex}' or (name='$escapedName' and mimeType contains 'image/')) and trashed=false"
+        } else {
+            "name='$escapedName' and mimeType contains 'image/' and trashed=false"
+        }
+
+        for (email in connectedEmails) {
+            val res = executeWithTokenRetry(email) { bearer ->
+                apiService.listFiles(
+                    bearerToken = bearer,
+                    query = query,
+                    pageSize = 5,
+                    fields = "files(id,name,size,md5Checksum)"
+                )
+            }
+            val files = res.getOrNull()?.files.orEmpty()
+            val match = files.firstOrNull { dto ->
+                val md5Matches = !localInfo.md5Hex.isNullOrBlank() &&
+                    !dto.md5Checksum.isNullOrBlank() &&
+                    dto.md5Checksum.equals(localInfo.md5Hex, ignoreCase = true)
+                val remoteSize = dto.size?.toLongOrNull() ?: -1L
+                val nameSizeMatches = localInfo.sizeBytes > 0L &&
+                    remoteSize == localInfo.sizeBytes &&
+                    (dto.name ?: "").equals(localInfo.fileName, ignoreCase = true)
+                md5Matches || nameSizeMatches
+            }
+            if (match != null) {
+                return@withContext DuplicateMatch(
+                    accountEmail = email,
+                    existingFileName = match.name ?: localInfo.fileName
+                )
+            }
+        }
+
+        null
+    }
+
     suspend fun uploadPhoto(
         email: String,
-        photoUri: Uri,
+        localInfo: LocalPhotoInfo,
         organizeInVaultFolder: Boolean,
         onProgress: (Float) -> Unit
     ): Result<VaultPhoto> = withContext(Dispatchers.IO) {
@@ -100,22 +193,21 @@ class DriveRepository(
             null
         }
 
-        val (fileName, mimeType, fileSize) = resolveUriMetadata(photoUri)
         val metadataJson = moshi.adapter(UploadFileMetadata::class.java).toJson(
             UploadFileMetadata(
-                name = fileName,
-                mimeType = mimeType,
+                name = localInfo.fileName,
+                mimeType = localInfo.mimeType,
                 parents = folderId?.let { listOf(it) }
             )
         )
         val metadataBody = metadataJson.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
 
         val streamingBody = object : RequestBody() {
-            override fun contentType() = mimeType.toMediaTypeOrNull()
-            override fun contentLength(): Long = if (fileSize > 0L) fileSize else -1L
+            override fun contentType() = localInfo.mimeType.toMediaTypeOrNull()
+            override fun contentLength(): Long = if (localInfo.sizeBytes > 0L) localInfo.sizeBytes else -1L
 
             override fun writeTo(sink: BufferedSink) {
-                val inputStream = context.contentResolver.openInputStream(photoUri)
+                val inputStream = context.contentResolver.openInputStream(localInfo.uri)
                     ?: throw IOException("Unable to open selected photo.")
                 inputStream.use { stream ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -124,15 +216,15 @@ class DriveRepository(
                     while (stream.read(buffer).also { read = it } != -1) {
                         sink.write(buffer, 0, read)
                         uploaded += read
-                        if (fileSize > 0L) {
-                            onProgress((uploaded.toFloat() / fileSize.toFloat()).coerceIn(0f, 1f))
+                        if (localInfo.sizeBytes > 0L) {
+                            onProgress((uploaded.toFloat() / localInfo.sizeBytes.toFloat()).coerceIn(0f, 1f))
                         }
                     }
                 }
             }
         }
 
-        val filePart = MultipartBody.Part.createFormData("file", fileName, streamingBody)
+        val filePart = MultipartBody.Part.createFormData("file", localInfo.fileName, streamingBody)
 
         executeWithTokenRetry(email) { bearer ->
             apiService.uploadPhotoMultipart(
@@ -145,13 +237,14 @@ class DriveRepository(
             val mediaUrl = "https://www.googleapis.com/drive/v3/files/${dto.id}?alt=media"
             VaultPhoto(
                 id = dto.id,
-                name = dto.name ?: fileName,
-                mimeType = dto.mimeType ?: mimeType,
+                name = dto.name ?: localInfo.fileName,
+                mimeType = dto.mimeType ?: localInfo.mimeType,
                 thumbnailUrl = dto.thumbnailLink ?: mediaUrl,
                 fullResUrl = mediaUrl,
                 createdTime = dto.createdTime,
-                sizeBytes = dto.size?.toLongOrNull() ?: fileSize,
-                accountEmail = email
+                sizeBytes = dto.size?.toLongOrNull() ?: localInfo.sizeBytes,
+                accountEmail = email,
+                md5Checksum = dto.md5Checksum ?: localInfo.md5Hex
             )
         }
     }
@@ -295,6 +388,20 @@ class DriveRepository(
             }
         }
         return Triple(displayName, mimeType, size)
+    }
+
+    private fun computeMd5Hex(uri: Uri): String? {
+        return runCatching {
+            val digest = MessageDigest.getInstance("MD5")
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var read: Int
+                while (stream.read(buffer).also { read = it } != -1) {
+                    digest.update(buffer, 0, read)
+                }
+            } ?: return null
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
     }
 
     companion object {
