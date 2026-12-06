@@ -139,7 +139,11 @@ private fun PhotoVaultApp(viewModel: PhotoVaultViewModel) {
     val consentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        viewModel.onConsentResult(result.resultCode == Activity.RESULT_OK)
+        val chosenEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        viewModel.onConsentResult(
+            approved = result.resultCode == Activity.RESULT_OK,
+            chosenEmail = chosenEmail
+        )
     }
 
     val accountPickerLauncher = rememberLauncherForActivityResult(

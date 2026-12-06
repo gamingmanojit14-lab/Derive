@@ -44,10 +44,21 @@ class DriveAuthManager(private val context: Context) {
                 prefs.edit().putStringSet(KEY_ACCOUNTS, discovered).apply()
             }
         } catch (_: SecurityException) {
-            // On Android < 8 without runtime GET_ACCOUNTS, user can pick via newChooseAccountIntent
+            // On Android 8+, user grants per-account visibility via newChooseAccountIntent
         }
 
         return discovered.sorted()
+    }
+
+    fun isAccountVisibleToApp(email: String): Boolean {
+        val clean = email.trim()
+        if (clean.isEmpty()) return false
+        return try {
+            val deviceAccounts = AccountManager.get(context).getAccountsByType(GOOGLE_ACCOUNT_TYPE)
+            deviceAccounts.any { it.name.equals(clean, ignoreCase = true) }
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     fun rememberAccount(email: String) {
@@ -67,9 +78,12 @@ class DriveAuthManager(private val context: Context) {
         tokenCache.remove(clean)
     }
 
-    fun createChooseAccountIntent(): Intent {
+    fun createChooseAccountIntent(hintEmail: String? = null): Intent {
+        val selected = hintEmail?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            Account(it, GOOGLE_ACCOUNT_TYPE)
+        }
         return AccountManager.newChooseAccountIntent(
-            null,
+            selected,
             null,
             arrayOf(GOOGLE_ACCOUNT_TYPE),
             context.getString(R.string.choose_google_account),
@@ -115,20 +129,21 @@ class DriveAuthManager(private val context: Context) {
             } else {
                 DriveTokenResult.Error(cleanEmail, "Unable to launch Google Drive consent screen.")
             }
+        } catch (secEx: SecurityException) {
+            DriveTokenResult.ConsentRequired(cleanEmail, createChooseAccountIntent(cleanEmail))
         } catch (authEx: GoogleAuthException) {
-            DriveTokenResult.Error(
-                cleanEmail,
-                authEx.localizedMessage ?: "Google Drive authorization failed."
-            )
+            if (!isAccountVisibleToApp(cleanEmail)) {
+                DriveTokenResult.ConsentRequired(cleanEmail, createChooseAccountIntent(cleanEmail))
+            } else {
+                DriveTokenResult.Error(
+                    cleanEmail,
+                    authEx.localizedMessage ?: "Google Drive authorization failed."
+                )
+            }
         } catch (ioEx: IOException) {
             DriveTokenResult.Error(
                 cleanEmail,
                 ioEx.localizedMessage ?: "Network error while requesting OAuth token."
-            )
-        } catch (secEx: SecurityException) {
-            DriveTokenResult.Error(
-                cleanEmail,
-                "Please re-select $cleanEmail via Add Account to grant access."
             )
         } catch (ex: Exception) {
             DriveTokenResult.Error(

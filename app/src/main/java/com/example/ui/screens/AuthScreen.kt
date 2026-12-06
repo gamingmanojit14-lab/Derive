@@ -59,7 +59,6 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isAutoSigningIn by remember { mutableStateOf(true) }
     var isButtonLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -67,13 +66,8 @@ fun AuthScreen(
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = {
-                isAutoSigningIn = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isAutoSigningIn = false
-            },
+            onAuthSuccess = { onAuthSuccess() },
+            onUnauthenticated = {},
             scope = scope
         )
     }
@@ -198,23 +192,21 @@ fun AuthScreen(
                             }
                         )
                     },
-                    enabled = !isButtonLoading && !isAutoSigningIn,
+                    enabled = !isButtonLoading,
                     shape = RoundedCornerShape(26.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .testTag("google_sign_in_button")
                 ) {
-                    if (isButtonLoading || isAutoSigningIn) {
+                    if (isButtonLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (isAutoSigningIn) "Checking Google session…" else "Signing in…"
-                        )
+                        Text(text = "Signing in…")
                     } else {
                         Text(
                             text = stringResource(R.string.action_sign_in_google),

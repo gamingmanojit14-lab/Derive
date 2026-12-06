@@ -16,6 +16,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -33,11 +34,9 @@ data class UserProfile(
     val displayName: String = "",
     val email: String? = null,
     val photoUrl: String? = null,
-    @ServerTimestampCompat val createdAt: Timestamp? = null,
-    @ServerTimestampCompat val updatedAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
-
-typealias ServerTimestampCompat = com.google.firebase.firestore.ServerTimestamp
 
 @Keep
 @IgnoreExtraProperties
@@ -51,8 +50,8 @@ data class SavedDriveAccount(
     val quotaLimitBytes: Long = ConnectedAccount.DEFAULT_QUOTA_LIMIT_BYTES,
     val photoCount: Long = 0L,
     val status: String = AccountAuthStatus.IDLE.name,
-    @ServerTimestampCompat val createdAt: Timestamp? = null,
-    @ServerTimestampCompat val updatedAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 class UserVaultRepository(
@@ -90,22 +89,22 @@ class UserVaultRepository(
             val existingSnap = docRef.get().await()
 
             if (!existingSnap.exists()) {
-                val createPayload = mapOf(
-                    "userId" to uid,
-                    "displayName" to boundedDisplayName,
-                    "email" to boundedEmail,
-                    "photoUrl" to boundedPhotoUrl,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null } as Map<String, Any>
+                val createPayload = buildMap<String, Any> {
+                    put("userId", uid)
+                    put("displayName", boundedDisplayName)
+                    if (boundedEmail != null) put("email", boundedEmail)
+                    if (boundedPhotoUrl != null) put("photoUrl", boundedPhotoUrl)
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
                 docRef.set(createPayload).await()
             } else {
-                val updatePayload = mapOf(
-                    "displayName" to boundedDisplayName,
-                    "email" to boundedEmail,
-                    "photoUrl" to boundedPhotoUrl,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null } as Map<String, Any>
+                val updatePayload = buildMap<String, Any> {
+                    put("displayName", boundedDisplayName)
+                    if (boundedEmail != null) put("email", boundedEmail)
+                    if (boundedPhotoUrl != null) put("photoUrl", boundedPhotoUrl)
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
                 docRef.update(updatePayload).await()
             }
             Result.success(Unit)
@@ -168,29 +167,29 @@ class UserVaultRepository(
             val snapshot = docRef.get().await()
 
             if (!snapshot.exists()) {
-                val payload = mapOf(
-                    "userId" to uid,
-                    "email" to cleanEmail,
-                    "displayName" to safeDisplayName,
-                    "avatarUrl" to safeAvatarUrl,
-                    "quotaUsedBytes" to safeUsed,
-                    "quotaLimitBytes" to safeLimit,
-                    "photoCount" to safePhotoCount,
-                    "status" to safeStatus,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null } as Map<String, Any>
+                val payload = buildMap<String, Any> {
+                    put("userId", uid)
+                    put("email", cleanEmail)
+                    if (safeDisplayName != null) put("displayName", safeDisplayName)
+                    if (safeAvatarUrl != null) put("avatarUrl", safeAvatarUrl)
+                    put("quotaUsedBytes", safeUsed)
+                    put("quotaLimitBytes", safeLimit)
+                    put("photoCount", safePhotoCount)
+                    put("status", safeStatus)
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
                 docRef.set(payload).await()
             } else {
-                val updatePayload = mapOf(
-                    "displayName" to safeDisplayName,
-                    "avatarUrl" to safeAvatarUrl,
-                    "quotaUsedBytes" to safeUsed,
-                    "quotaLimitBytes" to safeLimit,
-                    "photoCount" to safePhotoCount,
-                    "status" to safeStatus,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null } as Map<String, Any>
+                val updatePayload = buildMap<String, Any> {
+                    if (safeDisplayName != null) put("displayName", safeDisplayName)
+                    if (safeAvatarUrl != null) put("avatarUrl", safeAvatarUrl)
+                    put("quotaUsedBytes", safeUsed)
+                    put("quotaLimitBytes", safeLimit)
+                    put("photoCount", safePhotoCount)
+                    put("status", safeStatus)
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
                 docRef.update(updatePayload).await()
             }
             Result.success(Unit)

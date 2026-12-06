@@ -102,6 +102,7 @@ class PhotoVaultViewModel(
     val uiState: StateFlow<PhotoVaultUiState> = _uiState.asStateFlow()
 
     private var pendingConsentEmail: String? = null
+    private var consentChainCount = 0
     private val removedAccountEmails = mutableSetOf<String>()
     private var cloudObserverJob: Job? = null
 
@@ -215,9 +216,10 @@ class PhotoVaultViewModel(
             )
         }
 
-        merged.forEachIndexed { index, account ->
+        merged.forEach { account ->
             if (account.authStatus == AccountAuthStatus.IDLE) {
-                authorizeAndSyncAccount(account.email, promptConsentIfNeeded = index == 0)
+                val visible = authManager.isAccountVisibleToApp(account.email)
+                authorizeAndSyncAccount(account.email, promptConsentIfNeeded = visible)
             }
         }
         recomputeVisibleGallery()
@@ -283,7 +285,17 @@ class PhotoVaultViewModel(
         }
     }
 
-    fun authorizeAndSyncAccount(email: String, promptConsentIfNeeded: Boolean = true) {
+    fun authorizeAndSyncAccount(
+        email: String,
+        promptConsentIfNeeded: Boolean = true,
+        fromConsentFlow: Boolean = false
+    ) {
+        val currentStatus = _uiState.value.accounts.find { it.email == email }?.authStatus
+        if (currentStatus == AccountAuthStatus.AUTHORIZING) return
+        if (!fromConsentFlow) {
+            consentChainCount = 0
+        }
+
         viewModelScope.launch {
             updateAccount(email) {
                 it.copy(authStatus = AccountAuthStatus.AUTHORIZING, errorMessage = null)
@@ -291,6 +303,7 @@ class PhotoVaultViewModel(
 
             when (val tokenRes = authManager.getAccessToken(email)) {
                 is DriveTokenResult.Success -> {
+                    consentChainCount = 0
                     syncAccountDriveData(email)
                 }
                 is DriveTokenResult.ConsentRequired -> {
@@ -321,14 +334,21 @@ class PhotoVaultViewModel(
         _uiState.update { it.copy(pendingConsentIntent = null) }
     }
 
-    fun onConsentResult(approved: Boolean) {
-        val email = pendingConsentEmail
+    fun onConsentResult(approved: Boolean, chosenEmail: String? = null) {
+        val email = chosenEmail?.trim()?.takeIf { it.isNotEmpty() } ?: pendingConsentEmail
         pendingConsentEmail = null
         if (email.isNullOrBlank()) return
 
         if (approved) {
-            authorizeAndSyncAccount(email, promptConsentIfNeeded = false)
+            authManager.rememberAccount(email)
+            consentChainCount += 1
+            authorizeAndSyncAccount(
+                email = email,
+                promptConsentIfNeeded = consentChainCount < 2,
+                fromConsentFlow = true
+            )
         } else {
+            consentChainCount = 0
             updateAccount(email) {
                 it.copy(
                     authStatus = AccountAuthStatus.CONSENT_REQUIRED,
@@ -361,7 +381,11 @@ class PhotoVaultViewModel(
         var syncedAccount: ConnectedAccount? = null
         val aboutResult = repository.fetchAccountDetails(email)
         aboutResult.onSuccess { updated ->
-            val readyAcc = updated.copy(authStatus = AccountAuthStatus.READY, errorMessage = null)
+            val readyAcc = updated.copy(
+                email = email,
+                authStatus = AccountAuthStatus.READY,
+                errorMessage = null
+            )
             syncedAccount = readyAcc
             updateAccount(email) { readyAcc }
         }.onFailure { err ->
